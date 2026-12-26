@@ -17,9 +17,7 @@ use bevy::{
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{hash_map::Entry, HashMap, HashSet},
-    env,
-    fmt,
-    fs,
+    env, fmt, fs,
     path::{Component, Path, PathBuf},
     time::Duration,
 };
@@ -263,9 +261,8 @@ pub fn character_playback_speed(
             if horizontal_speed <= 0.05 {
                 1.0
             } else {
-                (horizontal_speed * clip_duration_secs.max(0.1)
-                    / manifest.walk_stride_m.max(0.25))
-                .clamp(0.75, 3.8)
+                (horizontal_speed * clip_duration_secs.max(0.1) / manifest.walk_stride_m.max(0.25))
+                    .clamp(0.75, 3.8)
             }
         }
         LogicalAnim::Run => {
@@ -336,7 +333,10 @@ impl MountAnim {
         if !mounted {
             return Self::Idle;
         }
-        if matches!(action, crate::motion::Action::Jump | crate::motion::Action::Fall) {
+        if matches!(
+            action,
+            crate::motion::Action::Jump | crate::motion::Action::Fall
+        ) {
             return Self::Jump;
         }
         if speed > 5.0 {
@@ -413,18 +413,16 @@ pub fn mount_playback_speed(
             if horizontal_speed <= 0.05 {
                 1.0
             } else {
-                (horizontal_speed * clip_duration_secs.max(0.1)
-                    / manifest.walk_stride_m.max(0.3))
-                .clamp(0.75, 3.6)
+                (horizontal_speed * clip_duration_secs.max(0.1) / manifest.walk_stride_m.max(0.3))
+                    .clamp(0.75, 3.6)
             }
         }
         MountAnim::Gallop => {
             if horizontal_speed <= 0.05 {
                 1.0
             } else {
-                (horizontal_speed * clip_duration_secs.max(0.1)
-                    / manifest.gallop_stride_m.max(0.5))
-                .clamp(0.85, 3.0)
+                (horizontal_speed * clip_duration_secs.max(0.1) / manifest.gallop_stride_m.max(0.5))
+                    .clamp(0.85, 3.0)
             }
         }
         MountAnim::Idle | MountAnim::Jump => 1.0,
@@ -870,9 +868,8 @@ fn spawn_mount_for_role(
 ) -> MountRuntime {
     let manifest = &resolved.manifest;
     let gltf_handle: Handle<Gltf> = assets.load(resolved.asset_uri.clone());
-    let scene_handle: Handle<Scene> = assets.load(
-        GltfAssetLabel::Scene(manifest.scene_index).from_asset(resolved.asset_uri.clone()),
-    );
+    let scene_handle: Handle<Scene> = assets
+        .load(GltfAssetLabel::Scene(manifest.scene_index).from_asset(resolved.asset_uri.clone()));
     let mut rt = MountRuntime::new(resolved.role, gltf_handle, scene_handle.clone());
 
     let root_entity = commands
@@ -1036,9 +1033,10 @@ fn bind_loaded_mounts(
 
         if let (Some(player_ent), Some(graph_handle)) = (found_player, rt.graph_handle.clone()) {
             let mut transitions = AnimationTransitions::new();
-            if let (Ok(mut player), Some(&idle_node)) =
-                (players_q.get_mut(player_ent), rt.anim_nodes.get(&MountAnim::Idle))
-            {
+            if let (Ok(mut player), Some(&idle_node)) = (
+                players_q.get_mut(player_ent),
+                rt.anim_nodes.get(&MountAnim::Idle),
+            ) {
                 transitions
                     .play(&mut player, idle_node, Duration::ZERO)
                     .repeat();
@@ -1079,9 +1077,8 @@ fn sync_mount_actors(
     };
     mounts.knight.refresh_anim_durations(clips.as_deref());
     mounts.princess.refresh_anim_durations(clips.as_deref());
-    let suppress = legacy_mode.as_ref().is_some_and(|m| m.enabled)
-        || gallery.is_some()
-        || reel.is_some();
+    let suppress =
+        legacy_mode.as_ref().is_some_and(|m| m.enabled) || gallery.is_some() || reel.is_some();
 
     for (actor_tag, mut transform, mut vis) in &mut root_q {
         let role = actor_tag.role;
@@ -1233,11 +1230,25 @@ fn strip_mount_collision_tags(
 /// Errors produced when loading `registry.json` or character manifests.
 #[derive(Debug)]
 pub enum CharacterLoadError {
-    Io { path: PathBuf, source: std::io::Error },
-    Json { path: PathBuf, source: serde_json::Error },
-    MissingRole { role: CharacterRole },
-    MissingModel { model_path: String, searched: Vec<PathBuf> },
-    InvalidSchema { path: PathBuf, version: u32 },
+    Io {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    Json {
+        path: PathBuf,
+        source: serde_json::Error,
+    },
+    MissingRole {
+        role: CharacterRole,
+    },
+    MissingModel {
+        model_path: String,
+        searched: Vec<PathBuf>,
+    },
+    InvalidSchema {
+        path: PathBuf,
+        version: u32,
+    },
 }
 
 impl fmt::Display for CharacterLoadError {
@@ -1483,40 +1494,38 @@ fn resolve_model_uri(
     };
 
     let canon_assets = fs::canonicalize(assets_dir).unwrap_or_else(|_| assets_dir.to_path_buf());
-    let canon_model =
-        fs::canonicalize(&model_abs_path).unwrap_or_else(|_| model_abs_path.clone());
+    let canon_model = fs::canonicalize(&model_abs_path).unwrap_or_else(|_| model_abs_path.clone());
     let canon_manifest_dir =
         fs::canonicalize(&manifest_dir).unwrap_or_else(|_| manifest_dir.clone());
 
-    let (asset_uri, external_source) = if let Ok(rel_in_assets) = canon_model.strip_prefix(&canon_assets)
-    {
-        (path_to_uri_slashes(rel_in_assets), None)
-    } else {
-        let source_id = ext_source_id.to_owned();
-        let (root_dir, rel_path) = if let Ok(rel_in_manifest) =
-            canon_model.strip_prefix(&canon_manifest_dir)
-        {
-            (canon_manifest_dir, rel_in_manifest.to_path_buf())
+    let (asset_uri, external_source) =
+        if let Ok(rel_in_assets) = canon_model.strip_prefix(&canon_assets) {
+            (path_to_uri_slashes(rel_in_assets), None)
         } else {
-            let parent = canon_model
-                .parent()
-                .map(Path::to_path_buf)
-                .unwrap_or_else(|| canon_manifest_dir.clone());
-            let file_name = canon_model
-                .file_name()
-                .map(PathBuf::from)
-                .unwrap_or_else(|| PathBuf::from(model_path));
-            (parent, file_name)
+            let source_id = ext_source_id.to_owned();
+            let (root_dir, rel_path) =
+                if let Ok(rel_in_manifest) = canon_model.strip_prefix(&canon_manifest_dir) {
+                    (canon_manifest_dir, rel_in_manifest.to_path_buf())
+                } else {
+                    let parent = canon_model
+                        .parent()
+                        .map(Path::to_path_buf)
+                        .unwrap_or_else(|| canon_manifest_dir.clone());
+                    let file_name = canon_model
+                        .file_name()
+                        .map(PathBuf::from)
+                        .unwrap_or_else(|| PathBuf::from(model_path));
+                    (parent, file_name)
+                };
+            let uri = format!("{source_id}://{}", path_to_uri_slashes(&rel_path));
+            (
+                uri,
+                Some(ExternalAssetSource {
+                    source_id,
+                    root_dir,
+                }),
+            )
         };
-        let uri = format!("{source_id}://{}", path_to_uri_slashes(&rel_path));
-        (
-            uri,
-            Some(ExternalAssetSource {
-                source_id,
-                root_dir,
-            }),
-        )
-    };
     Ok((model_abs_path, asset_uri, external_source))
 }
 
@@ -1554,12 +1563,8 @@ fn resolve_role_from_registry(
     }
 
     let source_id = format!("ext_{}", role.as_str());
-    let (model_abs_path, asset_uri, external_source) = resolve_model_uri(
-        assets_dir,
-        &manifest_path,
-        &manifest.model_path,
-        &source_id,
-    )?;
+    let (model_abs_path, asset_uri, external_source) =
+        resolve_model_uri(assets_dir, &manifest_path, &manifest.model_path, &source_id)?;
 
     Ok(ResolvedCharacterAsset {
         role,
@@ -1755,7 +1760,14 @@ fn strip_character_collision_tags(
     mut commands: Commands,
     tagged: Query<Entity, Added<GltfMaterialName>>,
     parents: Query<&Parent>,
-    actors: Query<(), Or<(With<CharacterActor>, With<CharacterVisual>, With<CharacterProp>)>>,
+    actors: Query<
+        (),
+        Or<(
+            With<CharacterActor>,
+            With<CharacterVisual>,
+            With<CharacterProp>,
+        )>,
+    >,
 ) {
     for entity in &tagged {
         let mut cur = entity;
@@ -1821,13 +1833,7 @@ fn spawn_characters(
 ) {
     let knight_pos = Vec2::new(0., -48.) * crate::PLAN;
     let princess_pos = knight_pos + Vec2::new(2.2, 0.);
-    let knight = spawn_role(
-        &mut commands,
-        &assets,
-        &catalog.knight,
-        knight_pos,
-        0.22,
-    );
+    let knight = spawn_role(&mut commands, &assets, &catalog.knight, knight_pos, 0.22);
     let princess = spawn_role(
         &mut commands,
         &assets,
@@ -1835,8 +1841,7 @@ fn spawn_characters(
         princess_pos,
         -0.35,
     );
-    let rose_gift_scene =
-        assets.load(GltfAssetLabel::Scene(0).from_asset(PROP_ROSE_GIFT_ASSET));
+    let rose_gift_scene = assets.load(GltfAssetLabel::Scene(0).from_asset(PROP_ROSE_GIFT_ASSET));
     commands.insert_resource(Characters {
         knight,
         princess,
@@ -1952,9 +1957,10 @@ fn bind_loaded_characters(
 
         if let (Some(player_ent), Some(graph_handle)) = (found_player, rt.graph_handle.clone()) {
             let mut transitions = AnimationTransitions::new();
-            if let (Ok(mut player), Some(&idle_node)) =
-                (players_q.get_mut(player_ent), rt.anim_nodes.get(&LogicalAnim::Idle))
-            {
+            if let (Ok(mut player), Some(&idle_node)) = (
+                players_q.get_mut(player_ent),
+                rt.anim_nodes.get(&LogicalAnim::Idle),
+            ) {
                 transitions
                     .play(&mut player, idle_node, Duration::ZERO)
                     .repeat();
@@ -2213,7 +2219,10 @@ mod tests {
             Some(PathBuf::from("/env/knight.json")),
             Some(PathBuf::from("/env/princess.json")),
         );
-        assert_eq!(parsed.knight_manifest, Some(PathBuf::from("/cli/knight.json")));
+        assert_eq!(
+            parsed.knight_manifest,
+            Some(PathBuf::from("/cli/knight.json"))
+        );
         assert_eq!(
             parsed.princess_manifest,
             Some(PathBuf::from("/cli/princess.json"))
@@ -2265,10 +2274,7 @@ mod tests {
         assert_eq!(catalog.knight.manifest.id, "custom_steed");
         assert_eq!(catalog.princess.manifest.id, "custom_steed");
         assert_eq!(catalog.knight.asset_uri, "ext_mount_knight://steed.glb");
-        assert_eq!(
-            catalog.princess.asset_uri,
-            "ext_mount_princess://steed.glb"
-        );
+        assert_eq!(catalog.princess.asset_uri, "ext_mount_princess://steed.glb");
         assert_eq!(
             catalog
                 .knight
@@ -2423,7 +2429,10 @@ mod tests {
             (walk_spd - 1.927).abs() < 0.05,
             "expected ~1.93x walk speed, got {walk_spd}"
         );
-        assert!((character_playback_speed(LogicalAnim::Walk, 0.02, 1.3333, &manifest) - 1.0).abs() < 1e-5);
+        assert!(
+            (character_playback_speed(LogicalAnim::Walk, 0.02, 1.3333, &manifest) - 1.0).abs()
+                < 1e-5
+        );
 
         // Run at 5.95 m/s with 0.9167s clip -> ~2.392x
         let run_spd = character_playback_speed(LogicalAnim::Run, 5.95, 0.9167, &manifest);
@@ -2431,7 +2440,9 @@ mod tests {
             (run_spd - 2.392).abs() < 0.05,
             "expected ~2.39x run speed, got {run_spd}"
         );
-        assert!((character_playback_speed(LogicalAnim::Run, 0.0, 0.9167, &manifest) - 1.0).abs() < 1e-5);
+        assert!(
+            (character_playback_speed(LogicalAnim::Run, 0.0, 0.9167, &manifest) - 1.0).abs() < 1e-5
+        );
 
         // Swim & climb scale smoothly within bounds
         let swim_spd = character_playback_speed(LogicalAnim::Swim, 4.3, 1.0, &manifest);
@@ -2479,7 +2490,9 @@ mod tests {
             (gallop_spd - 1.413).abs() < 0.05,
             "expected ~1.41x mount gallop speed, got {gallop_spd}"
         );
-        assert!((mount_playback_speed(MountAnim::Walk, 0.01, 1.1667, &manifest) - 1.0).abs() < 1e-5);
+        assert!(
+            (mount_playback_speed(MountAnim::Walk, 0.01, 1.1667, &manifest) - 1.0).abs() < 1e-5
+        );
         assert!((mount_playback_speed(MountAnim::Idle, 5.0, 1.0, &manifest) - 1.0).abs() < 1e-5);
         assert!((mount_playback_speed(MountAnim::Jump, 8.0, 1.0, &manifest) - 1.0).abs() < 1e-5);
     }
@@ -2498,11 +2511,8 @@ mod tests {
             .spawn((AnimationPlayer::default(), AnimationTransitions::default()))
             .id();
 
-        let mut rt = CharacterRuntime::new(
-            CharacterRole::Knight,
-            Handle::default(),
-            Handle::default(),
-        );
+        let mut rt =
+            CharacterRuntime::new(CharacterRole::Knight, Handle::default(), Handle::default());
         rt.player_entity = Some(player_ent);
         rt.anim_nodes.insert(LogicalAnim::Walk, walk_node);
         rt.anim_clips.insert(LogicalAnim::Walk, walk_handle);

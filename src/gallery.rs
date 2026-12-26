@@ -566,8 +566,12 @@ pub fn capture_characters(
         let off_k = Vec2::new(-18.0, -48.0) * PLAN;
         let off_p = Vec2::new(-20.0, -48.0) * PLAN;
         view.horse_pos = off_k;
-        interaction.actor_mut(auremont_proto::CharacterRole::Knight).horse_pos = off_k;
-        interaction.actor_mut(auremont_proto::CharacterRole::Princess).horse_pos = off_p;
+        interaction
+            .actor_mut(auremont_proto::CharacterRole::Knight)
+            .horse_pos = off_k;
+        interaction
+            .actor_mut(auremont_proto::CharacterRole::Princess)
+            .horse_pos = off_p;
     }
 
     if frame < 48 {
@@ -613,7 +617,8 @@ pub fn capture_characters(
                 view.heading = std::f32::consts::PI - 0.34;
                 view.tilt = 0.04;
                 view.zoom = 0.65;
-                let mut ks = ActorControllerState::at_for(CharacterRole::Knight, bridge_center, 0.28);
+                let mut ks =
+                    ActorControllerState::at_for(CharacterRole::Knight, bridge_center, 0.28);
                 ks.horse_pos = off_k;
                 let mut ps = ActorControllerState::at_for(
                     CharacterRole::Princess,
@@ -706,11 +711,8 @@ pub fn capture_characters(
                 rider_state.horse_heading = 0.15;
                 *interaction.actor_mut(rider) = rider_state;
 
-                let mut other_state = ActorControllerState::at_for(
-                    other,
-                    bridge_center + Vec2::new(-20.0, 0.0),
-                    0.0,
-                );
+                let mut other_state =
+                    ActorControllerState::at_for(other, bridge_center + Vec2::new(-20.0, 0.0), 0.0);
                 other_state.horse_pos = bridge_center + Vec2::new(-22.0, 0.0);
                 *interaction.actor_mut(other) = other_state;
             }

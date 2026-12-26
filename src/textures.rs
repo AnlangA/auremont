@@ -42,6 +42,17 @@ pub fn filter_maps(mut events: EventReader<AssetEvent<Image>>, mut images: ResMu
         let Some(im) = images.get(*id) else { continue };
         let (w, h) = (im.width() as usize, im.height() as usize);
         let is_srgb = im.texture_descriptor.format == TextureFormat::Rgba8UnormSrgb;
+        let (addr_u, addr_v) = match im.sampler {
+            ImageSampler::Descriptor(ref sampler)
+                if matches!(
+                    sampler.address_mode_u,
+                    ImageAddressMode::Repeat | ImageAddressMode::ClampToEdge
+                ) =>
+            {
+                (sampler.address_mode_u, sampler.address_mode_v)
+            }
+            _ => continue,
+        };
         if !matches!(
             im.texture_descriptor.format,
             TextureFormat::Rgba8Unorm | TextureFormat::Rgba8UnormSrgb
@@ -50,7 +61,6 @@ pub fn filter_maps(mut events: EventReader<AssetEvent<Image>>, mut images: ResMu
             || !h.is_power_of_two()
             || w.min(h) < 128
             || im.data.len() != w * h * 4
-            || !matches!(im.sampler, ImageSampler::Descriptor(ref sampler) if matches!(sampler.address_mode_u, ImageAddressMode::Repeat))
         {
             continue;
         }
@@ -103,8 +113,8 @@ pub fn filter_maps(mut events: EventReader<AssetEvent<Image>>, mut images: ResMu
             im.texture_descriptor.mip_level_count += 1;
         }
         im.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-            address_mode_u: ImageAddressMode::Repeat,
-            address_mode_v: ImageAddressMode::Repeat,
+            address_mode_u: addr_u,
+            address_mode_v: addr_v,
             anisotropy_clamp: 8,
             ..ImageSamplerDescriptor::linear()
         });

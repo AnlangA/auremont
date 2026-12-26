@@ -45,7 +45,14 @@ impl ServerChild {
     fn spawn() -> Self {
         let bin = ensure_server_binary();
         let mut child = Command::new(&bin)
-            .args(["--bind", "127.0.0.1:0", "--tick-hz", "30", "--max-clients", "2"])
+            .args([
+                "--bind",
+                "127.0.0.1:0",
+                "--tick-hz",
+                "30",
+                "--max-clients",
+                "2",
+            ])
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .spawn()
@@ -355,7 +362,9 @@ fn two_real_network_clients_sync_spawn_pose_doors_interaction_ping_and_disconnec
         &mut princess_app,
         Duration::from_secs(3),
         "DoorState(open=true) synced on both clients",
-        |k, p| k.world().resource::<Town>().doors[0].open && p.world().resource::<Town>().doors[0].open,
+        |k, p| {
+            k.world().resource::<Town>().doors[0].open && p.world().resource::<Town>().doors[0].open
+        },
     );
 
     // 4. Full 2-client InteractionRequest -> InteractionProposed -> InteractionAccept

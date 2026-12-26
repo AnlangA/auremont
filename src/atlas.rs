@@ -4,6 +4,7 @@ use crate::{
     hud::{Language, MapFont},
     Layout, Town, View, PLAN, STOPS,
 };
+use auremont_proto::CharacterRole;
 use bevy::{
     asset::RenderAssetUsages,
     input::mouse::{AccumulatedMouseScroll, MouseScrollUnit},
@@ -22,7 +23,23 @@ pub struct Atlas {
 #[derive(Resource)]
 struct Artwork {
     plan: Handle<Image>,
-    pointer: Handle<Image>,
+    knight_pointer: Handle<Image>,
+    princess_pointer: Handle<Image>,
+}
+
+#[derive(Resource)]
+struct AtlasViewport {
+    view: MapView,
+    scale: f32,
+}
+
+impl Default for AtlasViewport {
+    fn default() -> Self {
+        Self {
+            view: MapView::default(),
+            scale: 1.0,
+        }
+    }
 }
 
 #[derive(Component)]
@@ -37,11 +54,33 @@ struct Choice {
 #[derive(Component)]
 struct HoverStatus;
 
+#[derive(Component, Clone, Copy)]
+struct LiveActorMarker {
+    role: CharacterRole,
+}
+
+#[derive(Component, Clone, Copy)]
+struct LiveActorLabel {
+    role: CharacterRole,
+}
+
+#[derive(Component, Clone, Copy)]
+struct LiveHorseMarker {
+    role: CharacterRole,
+}
+
 impl Plugin for AtlasPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Atlas>()
+            .init_resource::<AtlasViewport>()
             .add_systems(PostStartup, draw_plan)
-            .add_systems(Update, (navigate, display).chain().after(crate::controls));
+            .add_systems(
+                Update,
+                (navigate, display, update_live_markers)
+                    .chain()
+                    .after(crate::controls)
+                    .after(crate::interaction::step_interaction_state_machine),
+            );
     }
 }
 
@@ -755,25 +794,29 @@ fn draw_plan(
             None
         }
     });
-    let mut arrow = vec![0; 80 * 80 * 4];
-    for j in 0..80 {
-        for i in 0..80 {
-            let p = Vec2::new(i as f32 - 40., j as f32 - 40.);
-            let inner = (p.y + 30. - p.x.abs() * 2.25).min(11. + p.x.abs() * 0.62 - p.y);
-            let col = if inner > 0. {
-                [78, 255, 248, 255]
-            } else if inner > -8. {
-                [8, 39, 49, 255]
-            } else {
-                [0, 0, 0, 0]
-            };
-            let k = (j * 80 + i) * 4;
-            arrow[k..k + 4].copy_from_slice(&col);
+    let make_pointer = |fill: [u8; 4], edge: [u8; 4]| {
+        let mut arrow = vec![0; 80 * 80 * 4];
+        for j in 0..80 {
+            for i in 0..80 {
+                let p = Vec2::new(i as f32 - 40., j as f32 - 40.);
+                let inner = (p.y + 30. - p.x.abs() * 2.25).min(11. + p.x.abs() * 0.62 - p.y);
+                let col = if inner > 0. {
+                    fill
+                } else if inner > -8. {
+                    edge
+                } else {
+                    [0, 0, 0, 0]
+                };
+                let k = (j * 80 + i) * 4;
+                arrow[k..k + 4].copy_from_slice(&col);
+            }
         }
-    }
+        image(80, 80, arrow)
+    };
     commands.insert_resource(Artwork {
         plan: images.add(image(W, H, chart.0)),
-        pointer: images.add(image(80, 80, arrow)),
+        knight_pointer: images.add(make_pointer([78, 232, 255, 255], [10, 36, 58, 255])),
+        princess_pointer: images.add(make_pointer([255, 134, 190, 255], [76, 18, 46, 255])),
     });
 }
 
@@ -898,6 +941,14 @@ struct PinPress {
     dragged: bool,
 }
 
+#[derive(Default)]
+struct DisplayCache {
+    size: Vec2,
+    pin: Option<Vec2>,
+    local_role: Option<CharacterRole>,
+    press: PinPress,
+}
+
 #[allow(clippy::too_many_arguments)]
 fn display(
     mut commands: Commands,
@@ -908,12 +959,10 @@ fn display(
     window: Single<&Window>,
     mut view: ResMut<View>,
     interaction: Option<Res<crate::interaction::InteractionState>>,
+    mut atlas_vp: ResMut<AtlasViewport>,
     overlay: Query<Entity, With<Overlay>>,
     buttons_q: Query<&Interaction, With<Choice>>,
-    mut last_size: Local<Vec2>,
-    mut last_pin: Local<Option<Vec2>>,
-    mut viewport: Local<MapView>,
-    mut press: Local<PinPress>,
+    mut cache: Local<DisplayCache>,
     buttons: Res<ButtonInput<MouseButton>>,
     wheel: Res<AccumulatedMouseScroll>,
 ) {
@@ -937,23 +986,23 @@ fn display(
 
     if atlas.open && in_map && !on_button {
         if buttons.just_pressed(MouseButton::Left) {
-            press.down_local = cursor;
-            press.dragged = false;
+            cache.press.down_local = cursor;
+            cache.press.dragged = false;
         }
         if buttons.pressed(MouseButton::Left) {
-            if let (Some(start), Some(now)) = (press.down_local, cursor) {
+            if let (Some(start), Some(now)) = (cache.press.down_local, cursor) {
                 if start.distance(now) > 5. {
-                    press.dragged = true;
+                    cache.press.dragged = true;
                 }
             }
         }
         if buttons.just_released(MouseButton::Left) {
-            if !press.dragged {
+            if !cache.press.dragged {
                 if let Some(local) = cursor {
-                    let plan = viewport.unproject(local);
+                    let plan = atlas_vp.view.unproject(local);
                     if view
                         .waypoint
-                        .is_some_and(|old| old.distance(plan) < 18. / viewport.zoom())
+                        .is_some_and(|old| old.distance(plan) < 18. / atlas_vp.view.zoom())
                     {
                         view.waypoint = None;
                     } else {
@@ -961,20 +1010,25 @@ fn display(
                     }
                 }
             }
-            press.down_local = None;
-            press.dragged = false;
+            cache.press.down_local = None;
+            cache.press.dragged = false;
         }
     } else if !buttons.pressed(MouseButton::Left) {
-        press.down_local = None;
-        press.dragged = false;
+        cache.press.down_local = None;
+        cache.press.dragged = false;
     }
 
     let panning = buttons.pressed(MouseButton::Right)
-        || (buttons.pressed(MouseButton::Left) && !on_button && press.dragged);
-    let moved = atlas.open && viewport.update(cursor, panning, scroll);
-    let pin_changed = *last_pin != view.waypoint;
+        || (buttons.pressed(MouseButton::Left) && !on_button && cache.press.dragged);
+    let moved = atlas.open && atlas_vp.view.update(cursor, panning, scroll);
+    atlas_vp.scale = k;
+    let current_role = interaction
+        .as_deref()
+        .map_or(CharacterRole::Knight, |i| i.local_role);
+    let pin_changed = cache.pin != view.waypoint;
+    let role_changed = cache.local_role != Some(current_role);
     if !overlay.is_empty() {
-        if atlas.open && *last_size == screen && !moved && !pin_changed {
+        if atlas.open && cache.size == screen && !moved && !pin_changed && !role_changed {
             return;
         }
         for id in &overlay {
@@ -982,17 +1036,18 @@ fn display(
         }
     }
     if !atlas.open {
-        *viewport = MapView::default();
-        *press = PinPress::default();
+        atlas_vp.view = MapView::default();
+        cache.press = PinPress::default();
         return;
     }
-    *last_size = screen;
-    *last_pin = view.waypoint;
-    let project = |x, y| viewport.project(x, y);
-    let top_left = viewport.origin * (W as f32 / MAP.x);
+    cache.size = screen;
+    cache.pin = view.waypoint;
+    cache.local_role = Some(current_role);
+    let project = |x, y| atlas_vp.view.project(x, y);
+    let top_left = atlas_vp.view.origin * (W as f32 / MAP.x);
     let region = Rect::from_corners(
         top_left,
-        top_left + Vec2::new(W as f32, H as f32) / viewport.zoom(),
+        top_left + Vec2::new(W as f32, H as f32) / atlas_vp.view.zoom(),
     );
     let px = |n: f32| Val::Px(n * k);
     let at = |x: f32, y: f32, w: f32, h: f32| Node {
@@ -1165,64 +1220,36 @@ fn display(
                         r.spawn(text(local(cn, en), 15., PAPER));
                     });
                 }
-                if let Some(inter) = interaction.as_deref() {
-                    for (role, fill_col, border_col) in [
-                        (
-                            auremont_proto::CharacterRole::Knight,
-                            Color::srgb(0.68, 0.36, 0.20),
-                            GOLD,
-                        ),
-                        (
-                            auremont_proto::CharacterRole::Princess,
-                            Color::srgb(0.95, 0.72, 0.80),
-                            PAPER,
-                        ),
-                    ] {
-                        let actor = inter.actor(role);
-                        let is_mounted = if role == inter.local_role {
-                            view.mounted
-                        } else {
-                            actor.mounted
-                        };
-                        if !is_mounted {
-                            let hpos = if role == inter.local_role {
-                                view.horse_pos
-                            } else {
-                                actor.horse_pos
-                            };
-                            let horse = project(hpos.x / PLAN, hpos.y / PLAN);
-                            if MapView::contains(horse) {
-                                s.spawn((
-                                    Node {
-                                        border: UiRect::all(px(1.5)),
-                                        ..at(horse.x - 7., horse.y - 7., 14., 14.)
-                                    },
-                                    BackgroundColor(fill_col),
-                                    BorderColor(border_col),
-                                    Transform::from_rotation(Quat::from_rotation_z(
-                                        std::f32::consts::FRAC_PI_4,
-                                    )),
-                                    bevy::ui::FocusPolicy::Pass,
-                                ));
-                            }
-                        }
-                    }
-                } else if !view.mounted {
-                    let horse = project(view.horse_pos.x / PLAN, view.horse_pos.y / PLAN);
-                    if MapView::contains(horse) {
-                        s.spawn((
-                            Node {
-                                border: UiRect::all(px(1.5)),
-                                ..at(horse.x - 7., horse.y - 7., 14., 14.)
-                            },
-                            BackgroundColor(Color::srgb(0.68, 0.36, 0.20)),
-                            BorderColor(GOLD),
-                            Transform::from_rotation(Quat::from_rotation_z(
-                                std::f32::consts::FRAC_PI_4,
-                            )),
-                            bevy::ui::FocusPolicy::Pass,
-                        ));
-                    }
+                // Persistent live horse markers (initialized immediately & updated every frame).
+                for (role, fill_col, border_col) in [
+                    (CharacterRole::Knight, Color::srgb(0.68, 0.36, 0.20), GOLD),
+                    (
+                        CharacterRole::Princess,
+                        Color::srgb(0.95, 0.72, 0.80),
+                        PAPER,
+                    ),
+                ] {
+                    let (hx, hy, hvis) = live_role_pose(role, &view, interaction.as_deref())
+                        .filter(|&(_, _, mounted, _)| !mounted)
+                        .map(|(_, _, _, hp)| project(hp.x / PLAN, hp.y / PLAN))
+                        .filter(|&pt| MapView::contains(pt))
+                        .map_or((0., 0., Visibility::Hidden), |pt| {
+                            (pt.x - 7., pt.y - 7., Visibility::Inherited)
+                        });
+                    s.spawn((
+                        LiveHorseMarker { role },
+                        Node {
+                            border: UiRect::all(px(1.5)),
+                            ..at(hx, hy, 14., 14.)
+                        },
+                        BackgroundColor(fill_col),
+                        BorderColor(border_col),
+                        Transform::from_rotation(Quat::from_rotation_z(
+                            std::f32::consts::FRAC_PI_4,
+                        )),
+                        hvis,
+                        bevy::ui::FocusPolicy::Pass,
+                    ));
                 }
                 if let Some(pin) = view.waypoint {
                     let pt = project(pin.x, pin.y);
@@ -1240,52 +1267,238 @@ fn display(
                         .with_child(text("★".into(), 11., PAPER));
                     }
                 }
-                if MapView::contains(player) {
+                // Persistent live character markers & labels for both Knight and Princess
+                // (updated in real time every frame without rebuilding the map UI).
+                for role in [CharacterRole::Knight, CharacterRole::Princess] {
+                    let is_local = role == current_role;
+                    let ptr_img = match role {
+                        CharacterRole::Knight => art.knight_pointer.clone(),
+                        CharacterRole::Princess => art.princess_pointer.clone(),
+                    };
+                    let badge_bg = match role {
+                        CharacterRole::Knight => Color::srgba(0.05, 0.16, 0.24, 0.90),
+                        CharacterRole::Princess => Color::srgba(0.28, 0.08, 0.18, 0.90),
+                    };
+                    let badge_border = if is_local {
+                        GOLD
+                    } else if role == CharacterRole::Princess {
+                        Color::srgb(1.0, 0.62, 0.80)
+                    } else {
+                        Color::srgb(0.45, 0.88, 1.0)
+                    };
+                    let tag_text = match (role, lang.0, is_local) {
+                        (CharacterRole::Knight, true, true) => "骑士·你",
+                        (CharacterRole::Knight, true, false) => "骑士",
+                        (CharacterRole::Knight, false, true) => "Knight (You)",
+                        (CharacterRole::Knight, false, false) => "Knight",
+                        (CharacterRole::Princess, true, true) => "公主·你",
+                        (CharacterRole::Princess, true, false) => "公主",
+                        (CharacterRole::Princess, false, true) => "Princess (You)",
+                        (CharacterRole::Princess, false, false) => "Princess",
+                    };
+                    let marker_size = if is_local { 28. } else { 24. };
+                    let half = marker_size * 0.5;
+                    let (mx, my, mrot, mvis, lx, ly) =
+                        live_role_pose(role, &view, interaction.as_deref())
+                            .map(|(pos, facing, _, _)| {
+                                (project(pos.x / PLAN, pos.y / PLAN), facing)
+                            })
+                            .filter(|&(pt, _)| MapView::contains(pt))
+                            .map_or(
+                                (0., 0., Quat::IDENTITY, Visibility::Hidden, 0., 0.),
+                                |(pt, facing)| {
+                                    (
+                                        pt.x - half,
+                                        pt.y - half,
+                                        Quat::from_rotation_z(facing),
+                                        Visibility::Inherited,
+                                        pt.x - 36.,
+                                        pt.y + 14.,
+                                    )
+                                },
+                            );
                     s.spawn((
-                        at(player.x - 13., player.y - 13., 26., 26.),
-                        ImageNode::new(art.pointer.clone()),
-                        Transform::from_rotation(Quat::from_rotation_z(view.heading)),
+                        LiveActorMarker { role },
+                        at(mx, my, marker_size, marker_size),
+                        ImageNode::new(ptr_img),
+                        Transform::from_rotation(mrot),
+                        mvis,
+                        bevy::ui::FocusPolicy::Pass,
                     ));
+                    s.spawn((
+                        LiveActorLabel { role },
+                        Node {
+                            border: UiRect::all(px(1.2)),
+                            padding: UiRect::axes(px(5.), px(1.)),
+                            ..at(lx, ly, 72., 18.)
+                        },
+                        BackgroundColor(badge_bg),
+                        BorderColor(badge_border),
+                        BorderRadius::all(px(5.)),
+                        mvis,
+                        bevy::ui::FocusPolicy::Pass,
+                    ))
+                    .with_child(text(tag_text.to_owned(), 10.5, PAPER));
                 }
                 s.spawn((
                     at(628., 625., 401., 1.),
                     BackgroundColor(Color::srgb(0.47, 0.381, 0.25)),
                 ));
                 s.spawn((
-                    at(628., 645., 23., 23.),
-                    ImageNode::new(art.pointer.clone()),
+                    at(628., 646., 21., 21.),
+                    ImageNode::new(art.knight_pointer.clone()),
                 ));
-                let here = if view.aerial {
-                    local("步行起点", "Walk start")
-                } else {
-                    local("当前位置", "You are here")
-                };
-                s.spawn(label(657., 643., 104., 27.))
-                    .with_child(text(here, 14., PAPER));
+                s.spawn(label(653., 643., 62., 27.)).with_child(text(
+                    local("骑士", "Knight"),
+                    13.5,
+                    PAPER,
+                ));
                 s.spawn((
-                    at(760., 651., 11., 11.),
+                    at(716., 646., 21., 21.),
+                    ImageNode::new(art.princess_pointer.clone()),
+                ));
+                s.spawn(label(741., 643., 66., 27.)).with_child(text(
+                    local("公主", "Princess"),
+                    13.5,
+                    PAPER,
+                ));
+                s.spawn((
+                    at(812., 651., 11., 11.),
                     BackgroundColor(GOLD),
                     BorderColor(Color::srgb(0.3, 0.19, 0.085)),
                     BorderRadius::MAX,
                 ));
-                s.spawn(label(779., 643., 124., 27.)).with_child(text(
-                    local("可开关的门", "Doors"),
-                    14.,
+                s.spawn(label(828., 643., 84., 27.)).with_child(text(
+                    local("可开关门", "Doors"),
+                    13.5,
                     PAPER,
                 ));
                 s.spawn((
-                    at(899., 649., 15., 15.),
+                    at(916., 649., 14., 14.),
                     BackgroundColor(fill(true, false, true)),
                     BorderColor(PIER),
                     BorderRadius::MAX,
                 ));
-                s.spawn(label(922., 643., 106., 27.)).with_child(text(
+                s.spawn(label(935., 643., 94., 27.)).with_child(text(
                     local("游泳码头", "Swim pier"),
-                    14.,
+                    13.5,
                     PIER,
                 ));
             });
         });
+}
+
+fn live_role_pose(
+    role: CharacterRole,
+    view: &View,
+    interaction: Option<&crate::interaction::InteractionState>,
+) -> Option<(Vec2, f32, bool, Vec2)> {
+    if let Some(inter) = interaction {
+        let actor = inter.actor(role);
+        if role == inter.local_role {
+            let facing = if view.aerial {
+                view.heading
+            } else {
+                view.motion.facing
+            };
+            Some((view.pos, facing, view.mounted, view.horse_pos))
+        } else {
+            Some((actor.pos, actor.facing, actor.mounted, actor.horse_pos))
+        }
+    } else if role == CharacterRole::Knight {
+        let facing = if view.aerial {
+            view.heading
+        } else {
+            view.motion.facing
+        };
+        Some((view.pos, facing, view.mounted, view.horse_pos))
+    } else {
+        None
+    }
+}
+
+fn update_live_markers(
+    atlas: Res<Atlas>,
+    atlas_vp: Res<AtlasViewport>,
+    view: Res<View>,
+    interaction: Option<Res<crate::interaction::InteractionState>>,
+    mut actors_q: Query<
+        (&LiveActorMarker, &mut Node, &mut Transform, &mut Visibility),
+        (Without<LiveActorLabel>, Without<LiveHorseMarker>),
+    >,
+    mut labels_q: Query<
+        (&LiveActorLabel, &mut Node, &mut Visibility),
+        (Without<LiveActorMarker>, Without<LiveHorseMarker>),
+    >,
+    mut horses_q: Query<
+        (&LiveHorseMarker, &mut Node, &mut Visibility),
+        (Without<LiveActorMarker>, Without<LiveActorLabel>),
+    >,
+) {
+    if !atlas.open {
+        return;
+    }
+    let k = atlas_vp.scale;
+    let local_role = interaction
+        .as_deref()
+        .map_or(CharacterRole::Knight, |i| i.local_role);
+
+    for (marker, mut node, mut transform, mut vis) in &mut actors_q {
+        let Some((pos, facing, _, _)) = live_role_pose(marker.role, &view, interaction.as_deref())
+        else {
+            *vis = Visibility::Hidden;
+            continue;
+        };
+        let pt = atlas_vp.view.project(pos.x / PLAN, pos.y / PLAN);
+        if MapView::contains(pt) {
+            let half = if marker.role == local_role { 14. } else { 12. };
+            node.left = Val::Px((pt.x - half) * k);
+            node.top = Val::Px((pt.y - half) * k);
+            transform.rotation = Quat::from_rotation_z(facing);
+            *vis = Visibility::Inherited;
+        } else {
+            *vis = Visibility::Hidden;
+        }
+    }
+
+    for (label_m, mut node, mut vis) in &mut labels_q {
+        let Some((pos, _, _, _)) = live_role_pose(label_m.role, &view, interaction.as_deref())
+        else {
+            *vis = Visibility::Hidden;
+            continue;
+        };
+        let pt = atlas_vp.view.project(pos.x / PLAN, pos.y / PLAN);
+        if MapView::contains(pt) {
+            node.left = Val::Px((pt.x - 36.) * k);
+            node.top = Val::Px((pt.y + 14.) * k);
+            *vis = Visibility::Inherited;
+        } else {
+            *vis = Visibility::Hidden;
+        }
+    }
+
+    for (horse_m, mut node, mut vis) in &mut horses_q {
+        let Some((_, _, mounted, horse_pos)) =
+            live_role_pose(horse_m.role, &view, interaction.as_deref())
+        else {
+            *vis = Visibility::Hidden;
+            continue;
+        };
+        if mounted {
+            *vis = Visibility::Hidden;
+            continue;
+        }
+        let pt = atlas_vp
+            .view
+            .project(horse_pos.x / PLAN, horse_pos.y / PLAN);
+        if MapView::contains(pt) {
+            node.left = Val::Px((pt.x - 7.) * k);
+            node.top = Val::Px((pt.y - 7.) * k);
+            *vis = Visibility::Inherited;
+        } else {
+            *vis = Visibility::Hidden;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1339,5 +1552,38 @@ mod tests {
         view.update(Some(pointer), false, 1.25);
         let plan = view.unproject(pointer);
         assert!(view.project(plan.x, plan.y).distance(ORIGIN + pointer) < 0.01);
+    }
+
+    #[test]
+    fn live_role_pose_tracks_local_and_partner_in_real_time() {
+        let mut view = View {
+            aerial: false,
+            pos: Vec2::new(10.0, -25.0),
+            mounted: true,
+            ..Default::default()
+        };
+        view.motion.facing = 0.75;
+
+        let mut inter = crate::interaction::InteractionState {
+            local_role: CharacterRole::Knight,
+            ..Default::default()
+        };
+        inter.actor_mut(CharacterRole::Princess).pos = Vec2::new(-40.0, 60.0);
+        inter.actor_mut(CharacterRole::Princess).facing = -1.1;
+        inter.actor_mut(CharacterRole::Princess).mounted = false;
+        inter.actor_mut(CharacterRole::Princess).horse_pos = Vec2::new(-38.0, 58.0);
+
+        let (kp, kf, km, _) =
+            live_role_pose(CharacterRole::Knight, &view, Some(&inter)).expect("knight pose");
+        assert_eq!(kp, Vec2::new(10.0, -25.0));
+        assert!((kf - 0.75).abs() < 1e-5);
+        assert!(km);
+
+        let (pp, pf, pm, php) =
+            live_role_pose(CharacterRole::Princess, &view, Some(&inter)).expect("princess pose");
+        assert_eq!(pp, Vec2::new(-40.0, 60.0));
+        assert!((pf - (-1.1)).abs() < 1e-5);
+        assert!(!pm);
+        assert_eq!(php, Vec2::new(-38.0, 58.0));
     }
 }

@@ -190,11 +190,23 @@ def verify_character(manifest_path: Path, blend_path: Path, require_mount: bool 
         anim = gltf_anims[clip_name]
         assert len(anim.get("samplers", [])) > 0, f"{cid}: clip '{clip_name}' has 0 samplers"
         assert len(anim.get("channels", [])) > 0, f"{cid}: clip '{clip_name}' has 0 channels"
-        for sampler in anim["samplers"]:
+        for ch in anim["channels"]:
+            sampler = anim["samplers"][ch["sampler"]]
             times = read_accessor(body, bin_buf, sampler["input"])
             vals = read_accessor(body, bin_buf, sampler["output"])
             assert len(times) > 0 and np.isfinite(times).all(), f"{cid}: empty/non-finite times in '{clip_name}'"
             assert len(vals) > 0 and np.isfinite(vals).all(), f"{cid}: empty/non-finite values in '{clip_name}'"
+            # Guard against frame-1 / loop-seam pose spikes (e.g. NLA bleed into mount frame 1)
+            if logical_key == "mount" and ch["target"].get("path") == "rotation" and vals.ndim == 2 and vals.shape[1] == 4 and len(vals) >= 2:
+                norms = np.linalg.norm(vals, axis=1, keepdims=True)
+                q = vals / np.maximum(norms, 1e-8)
+                dots = np.clip(np.abs(np.sum(q[:-1] * q[1:], axis=1)), 0.0, 1.0)
+                max_step = float(np.max(2.0 * np.arccos(dots)))
+                seam_dot = float(np.clip(abs(np.dot(q[0], q[-1])), 0.0, 1.0))
+                seam_step = float(2.0 * np.arccos(seam_dot))
+                node_name = nodes[ch["target"]["node"]].get("name", "?")
+                assert max_step < 0.25, f"{cid}: mount clip rotation spike on '{node_name}' ({max_step:.3f} rad)"
+                assert seam_step < 0.25, f"{cid}: mount clip loop-seam jump on '{node_name}' ({seam_step:.3f} rad)"
 
     print(
         f"[OK] {cid:10s} | {total_verts:5d} verts | {total_tris:5d} tris | "

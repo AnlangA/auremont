@@ -347,7 +347,10 @@ impl InteractionState {
             return;
         }
 
-        if !matches!(self.phase, InteractionPhase::Idle | InteractionPhase::Cooldown(_)) {
+        if !matches!(
+            self.phase,
+            InteractionPhase::Idle | InteractionPhase::Cooldown(_)
+        ) {
             self.cancel_local(InteractionEndReason::Cancelled);
         }
 
@@ -429,8 +432,7 @@ impl InteractionState {
     /// Cancels any active/pending interaction cleanly.
     pub fn cancel_local(&mut self, reason: InteractionEndReason) {
         match &self.phase {
-            InteractionPhase::PendingRequest { seq, .. }
-            | InteractionPhase::Active { seq, .. } => {
+            InteractionPhase::PendingRequest { seq, .. } | InteractionPhase::Active { seq, .. } => {
                 if self.online_mode {
                     self.outbound_cmds
                         .push(OutboundInteractionCmd::Cancel { seq: *seq });
@@ -649,21 +651,17 @@ fn handle_interaction_inputs(
                     "Too far apart (move within 3.8 m)",
                     1.8,
                 ),
-                InteractionRejectReason::Mounted => state.set_toast(
-                    "请先下马再进行双人互动",
-                    "Dismount before interacting",
-                    1.8,
-                ),
+                InteractionRejectReason::Mounted => {
+                    state.set_toast("请先下马再进行双人互动", "Dismount before interacting", 1.8)
+                }
                 InteractionRejectReason::NotGrounded => state.set_toast(
                     "需双脚落地站稳后才能互动",
                     "Both characters must be grounded",
                     1.8,
                 ),
-                InteractionRejectReason::HeightDifference => state.set_toast(
-                    "两人高度落差过大",
-                    "Height difference too large",
-                    1.8,
-                ),
+                InteractionRejectReason::HeightDifference => {
+                    state.set_toast("两人高度落差过大", "Height difference too large", 1.8)
+                }
                 InteractionRejectReason::Busy => {}
             }
         }
@@ -711,18 +709,18 @@ pub fn step_companion_follow(
     if dist_to_slot > 1.35 {
         let move_dir = to_slot / dist_to_slot;
         let run = dist_to_player > 5.0;
-        let move_speed = if lake.contains(companion.pos) && crate::ground(companion.pos) < WATER_LEVEL
-        {
-            if run {
-                4.2
+        let move_speed =
+            if lake.contains(companion.pos) && crate::ground(companion.pos) < WATER_LEVEL {
+                if run {
+                    4.2
+                } else {
+                    2.4
+                }
+            } else if run {
+                5.95
             } else {
-                2.4
-            }
-        } else if run {
-            5.95
-        } else {
-            1.85
-        };
+                1.85
+            };
         let prev = companion.pos;
         let step = move_dir * (move_speed * dt).min(dist_to_slot);
         companion.pos = town.slide(companion.pos, step);
@@ -752,14 +750,14 @@ pub fn step_companion_follow(
         companion.phase = (companion.phase + dt * (companion.speed / stride_m).max(0.25)).fract();
     } else {
         companion.speed = 0.0;
-        companion.action = if lake.contains(companion.pos) && crate::ground(companion.pos) < WATER_LEVEL
-        {
-            companion.feet = WATER_LEVEL - 1.4;
-            Action::Swim
-        } else {
-            companion.feet = resolve_actor_height(companion.pos, companion.feet, surface, lake);
-            Action::Idle
-        };
+        companion.action =
+            if lake.contains(companion.pos) && crate::ground(companion.pos) < WATER_LEVEL {
+                companion.feet = WATER_LEVEL - 1.4;
+                Action::Swim
+            } else {
+                companion.feet = resolve_actor_height(companion.pos, companion.feet, surface, lake);
+                Action::Idle
+            };
         if dist_to_player < 3.5 {
             let look = (player.pos - companion.pos).normalize_or_zero();
             if look.length_squared() > 0.01 {
@@ -799,7 +797,10 @@ fn update_companion_ai(
     if state.online_mode || state.gallery_override || !view.ready {
         return;
     }
-    if !matches!(state.phase, InteractionPhase::Idle | InteractionPhase::Cooldown(_)) {
+    if !matches!(
+        state.phase,
+        InteractionPhase::Idle | InteractionPhase::Cooldown(_)
+    ) {
         return;
     }
     if state.companion_mode == CompanionMode::Stay {
@@ -958,7 +959,8 @@ pub(crate) fn step_interaction_state_machine(
         } => {
             let a = *state.actor(initiator);
             let b = *state.actor(target);
-            if !state.gallery_override && (!a.is_grounded() || !b.is_grounded() || sep > INTERACT_CANCEL_DIST)
+            if !state.gallery_override
+                && (!a.is_grounded() || !b.is_grounded() || sep > INTERACT_CANCEL_DIST)
             {
                 state.cancel_local(InteractionEndReason::OutOfRange);
                 clear_prop = true;
@@ -971,7 +973,8 @@ pub(crate) fn step_interaction_state_machine(
                     state.actor_mut(target).facing = (-dir).x.atan2((-dir).y);
                 }
 
-                if kind == InteractionKind::Gift && state.prop_entity.is_none() && !prop_transferred {
+                if kind == InteractionKind::Gift && state.prop_entity.is_none() && !prop_transferred
+                {
                     spawn_prop_for = Some(initiator);
                 }
 
@@ -1020,9 +1023,16 @@ pub(crate) fn step_interaction_state_machine(
         }
     }
 
-    if let (Some(holder), Some(catalog), Some(chars)) = (spawn_prop_for, catalog.as_ref(), characters.as_ref()) {
-        if let Some(ent) = attach_rose_prop(&mut commands, catalog, chars, holder, AttachSocket::RightHand)
-        {
+    if let (Some(holder), Some(catalog), Some(chars)) =
+        (spawn_prop_for, catalog.as_ref(), characters.as_ref())
+    {
+        if let Some(ent) = attach_rose_prop(
+            &mut commands,
+            catalog,
+            chars,
+            holder,
+            AttachSocket::RightHand,
+        ) {
             state.prop_entity = Some(ent);
         }
     }
@@ -1035,7 +1045,12 @@ pub(crate) fn step_interaction_state_machine(
         for i in 0..count {
             let angle = (i as f32 / count as f32) * TAU + state.vfx_accum * 2.1;
             let radius = 0.32 + (i % 3) as f32 * 0.14;
-            let pos = center + Vec3::new(angle.cos() * radius, 0.1 * (i % 2) as f32, angle.sin() * radius);
+            let pos = center
+                + Vec3::new(
+                    angle.cos() * radius,
+                    0.1 * (i % 2) as f32,
+                    angle.sin() * radius,
+                );
             let mat = match kind {
                 InteractionKind::Gift | InteractionKind::Dance => {
                     if i % 2 == 0 {
@@ -1049,7 +1064,11 @@ pub(crate) fn step_interaction_state_machine(
             };
             commands.spawn((
                 InteractionParticle {
-                    velocity: Vec3::new(angle.cos() * 0.35, 0.65 + (i % 3) as f32 * 0.18, angle.sin() * 0.35),
+                    velocity: Vec3::new(
+                        angle.cos() * 0.35,
+                        0.65 + (i % 3) as f32 * 0.18,
+                        angle.sin() * 0.35,
+                    ),
                     age: 0.0,
                     lifetime: 0.95,
                     base_scale: 0.7 + (i % 3) as f32 * 0.25,
@@ -1338,7 +1357,14 @@ mod tests {
 
         // Teleport player > 20m away and verify clean catch-up.
         let far_player = ActorControllerState::at(Vec2::new(0.0, 20.0), 0.0);
-        step_companion_follow(&mut companion, &far_player, &town, &surface, &lake, 1.0 / 30.0);
+        step_companion_follow(
+            &mut companion,
+            &far_player,
+            &town,
+            &surface,
+            &lake,
+            1.0 / 30.0,
+        );
         assert!(
             companion.pos.distance(far_player.pos) <= 2.5,
             "companion should catch up when separation > 20m"

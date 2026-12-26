@@ -270,7 +270,7 @@ pub fn run() {
     })
     .init_resource::<Climate>()
     .insert_resource(initial_view)
-    .insert_resource(DirectionalLightShadowMap { size: 4096 })
+    .insert_resource(DirectionalLightShadowMap { size: 2048 })
     .insert_resource(ClearColor(Color::srgb(0.18, 0.29, 0.35)))
     .add_plugins(
         DefaultPlugins
@@ -281,23 +281,29 @@ pub fn run() {
             .set(WindowPlugin {
                 primary_window: Some(Window {
                     title: "Auremont   •   奥雷蒙特湖畔王城".into(),
-                    resolution: WindowResolution::new(
-                        if film {
-                            1440.
-                        } else if gallery || char_gallery {
-                            1480.
+                    resolution: {
+                        let base = WindowResolution::new(
+                            if film {
+                                1440.
+                            } else if gallery || char_gallery {
+                                1480.
+                            } else {
+                                1280.
+                            },
+                            if film {
+                                810.
+                            } else if gallery || char_gallery {
+                                925.
+                            } else {
+                                800.
+                            },
+                        );
+                        if film || gallery || char_gallery {
+                            base.with_scale_factor_override(1.)
                         } else {
-                            1280.
-                        },
-                        if film {
-                            810.
-                        } else if gallery || char_gallery {
-                            925.
-                        } else {
-                            800.
-                        },
-                    )
-                    .with_scale_factor_override(1.),
+                            base
+                        }
+                    },
                     ..default()
                 }),
                 ..default()
@@ -322,6 +328,7 @@ pub fn run() {
     ))
     .add_plugins(character::MountPlugin)
     .add_systems(Update, (textures::filter_maps, mill_sails))
+    .add_systems(PostUpdate, optimize_scene_shadow_casters)
     .add_systems(Startup, (setup, weather::setup, hud::setup))
     .add_systems(
         Update,
@@ -329,6 +336,7 @@ pub fn run() {
             bind_hinges,
             controls,
             animate,
+            cull_interior_lights,
             weather::weather,
             weather::wet_stone,
             weather::fall,
@@ -388,8 +396,8 @@ pub fn setup(
         Tonemapping::TonyMcMapface,
         Msaa::Off,
         bevy::pbr::ScreenSpaceAmbientOcclusion {
+            quality_level: bevy::pbr::ScreenSpaceAmbientOcclusionQualityLevel::Medium,
             constant_object_thickness: 0.44,
-            ..default()
         },
         bevy::core_pipeline::fxaa::Fxaa::default(),
         Projection::Perspective(PerspectiveProjection {
@@ -411,28 +419,90 @@ pub fn setup(
         Transform::from_xyz(-81., 46., 61.).looking_at(Vec3::ZERO, Vec3::Y),
         CascadeShadowConfigBuilder {
             num_cascades: 4,
-            first_cascade_far_bound: 13.,
-            maximum_distance: 530.,
-            ..default()
+            minimum_distance: 0.1,
+            first_cascade_far_bound: 14.,
+            maximum_distance: 320.,
+            overlap_proportion: 0.2,
         }
         .build(),
     ));
-    // Locally warm pools of light beneath the vaulted ceilings.
+    // Locally warm pools of light beneath the vaulted ceilings (distance-culled by camera).
     for &[x, y, z, power] in &layout.lights {
+        let range = if power > 600. { 16. } else { 6.5 };
         commands.spawn((
+            InteriorLight { range },
             PointLight {
                 color: Color::srgb(1., 0.749, 0.48),
                 intensity: power * 1830.,
-                range: if power > 600. { 16. } else { 6.5 },
+                range,
                 radius: 0.36,
                 ..default()
             },
             Transform::from_xyz(x, z, -y),
+            Visibility::Hidden,
         ));
     }
     commands.spawn(SceneRoot(
         assets.load(GltfAssetLabel::Scene(0).from_asset("auremont.glb")),
     ));
+}
+
+#[derive(Component)]
+struct InteriorLight {
+    range: f32,
+}
+
+fn cull_interior_lights(
+    camera: Single<&Transform, With<Camera3d>>,
+    mut lights: Query<(&InteriorLight, &Transform, &mut Visibility), Without<Camera3d>>,
+    mut last_cam: Local<Option<Vec3>>,
+) {
+    let cam_pos = camera.translation;
+    if last_cam.is_some_and(|prev| prev.distance_squared(cam_pos) < 1.5 * 1.5) {
+        return;
+    }
+    *last_cam = Some(cam_pos);
+    for (light, tr, mut vis) in &mut lights {
+        let cutoff = light.range + 46.0;
+        let next = if tr.translation.distance_squared(cam_pos) <= cutoff * cutoff {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        if *vis != next {
+            *vis = next;
+        }
+    }
+}
+
+fn optimize_scene_shadow_casters(
+    mut commands: Commands,
+    added: Query<
+        (
+            Entity,
+            Option<&bevy::gltf::GltfMaterialName>,
+            Option<&Parent>,
+        ),
+        Added<Mesh3d>,
+    >,
+    names: Query<&Name>,
+) {
+    for (entity, mat_name, parent) in &added {
+        let is_non_caster_mat = mat_name.is_some_and(|m| matches!(m.0.as_str(), "glow" | "water"));
+        let is_far_backdrop = parent
+            .and_then(|p| names.get(p.get()).ok())
+            .is_some_and(|n| {
+                let s = n.as_str();
+                s.starts_with("Alps |")
+                    || s.starts_with("Boundary")
+                    || s.starts_with("Lake |")
+                    || s.starts_with("Skerry")
+                    || s.starts_with("Falls")
+            });
+        if is_non_caster_mat || is_far_backdrop {
+            commands.entity(entity).insert(bevy::pbr::NotShadowCaster);
+        }
+    }
 }
 
 pub fn bind_hinges(
@@ -798,7 +868,11 @@ pub fn animate(
     }
 }
 
-pub fn mill_sails(time: Res<Time>, sky: Res<sky::Sky>, mut sails: Query<&mut Transform, With<Mill>>) {
+pub fn mill_sails(
+    time: Res<Time>,
+    sky: Res<sky::Sky>,
+    mut sails: Query<&mut Transform, With<Mill>>,
+) {
     for mut tr in &mut sails {
         tr.rotate_local_z(-time.delta_secs() * (0.34 + sky.storm * 0.23));
     }

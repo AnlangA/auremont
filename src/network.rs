@@ -10,8 +10,8 @@ use crate::{
     View,
 };
 use auremont_proto::{
-    read_msg_bounded, write_line, ActiveInteraction, CharacterRole, ClientMsg, InteractionEndReason,
-    PlayerState, ServerMsg, PROTOCOL_VERSION,
+    read_msg_bounded, write_line, ActiveInteraction, CharacterRole, ClientMsg,
+    InteractionEndReason, PlayerState, ServerMsg, PROTOCOL_VERSION,
 };
 use bevy::prelude::*;
 use std::{
@@ -115,9 +115,7 @@ impl NetworkConfig {
 
     #[must_use]
     pub fn target_addr(&self) -> &str {
-        self.server_addr
-            .as_deref()
-            .unwrap_or(DEFAULT_SERVER_ADDR)
+        self.server_addr.as_deref().unwrap_or(DEFAULT_SERVER_ADDR)
     }
 }
 
@@ -256,13 +254,7 @@ impl NetworkState {
         thread::Builder::new()
             .name("auremont-net-io".into())
             .spawn(move || {
-                run_network_io_worker(
-                    addr_clone,
-                    client_name,
-                    preferred_role,
-                    cmd_rx,
-                    event_tx,
-                );
+                run_network_io_worker(addr_clone, client_name, preferred_role, cmd_rx, event_tx);
             })
             .expect("spawn network thread");
 
@@ -418,20 +410,18 @@ impl Plugin for NetworkPlugin {
         if let Some(ref addr) = cfg.server_addr {
             state.connect(addr.clone());
         }
-        app.insert_resource(cfg)
-            .insert_resource(state)
-            .add_systems(
-                Update,
-                (
-                    handle_network_ui_keys,
-                    drain_network_messages,
-                    apply_pending_welcome,
-                    send_network_updates,
-                    interpolate_remote_avatar,
-                )
-                    .chain()
-                    .after(crate::controls),
-            );
+        app.insert_resource(cfg).insert_resource(state).add_systems(
+            Update,
+            (
+                handle_network_ui_keys,
+                drain_network_messages,
+                apply_pending_welcome,
+                send_network_updates,
+                interpolate_remote_avatar,
+            )
+                .chain()
+                .after(crate::controls),
+        );
     }
 }
 
@@ -970,35 +960,44 @@ mod tests {
             });
             // Inject Welcome via handle_server_msg directly to simulate pre-ready arrival.
         }
-        app.world_mut().resource_scope(|world, mut net: Mut<NetworkState>| {
-            world.resource_scope(|world, mut town: Mut<Town>| {
-                let mut interaction = world.resource_mut::<InteractionState>();
-                handle_server_msg(
-                    ServerMsg::Welcome {
-                        protocol_version: PROTOCOL_VERSION,
-                        client_id: 2,
-                        assigned_role: CharacterRole::Princess,
-                        initial_pos: [2.2, -60.0],
-                        open_doors: vec![0],
-                        players: vec![],
-                        active_interaction: None,
-                    },
-                    &mut net,
-                    &mut town,
-                    &mut interaction,
-                );
+        app.world_mut()
+            .resource_scope(|world, mut net: Mut<NetworkState>| {
+                world.resource_scope(|world, mut town: Mut<Town>| {
+                    let mut interaction = world.resource_mut::<InteractionState>();
+                    handle_server_msg(
+                        ServerMsg::Welcome {
+                            protocol_version: PROTOCOL_VERSION,
+                            client_id: 2,
+                            assigned_role: CharacterRole::Princess,
+                            initial_pos: [2.2, -60.0],
+                            open_doors: vec![0],
+                            players: vec![],
+                            active_interaction: None,
+                        },
+                        &mut net,
+                        &mut town,
+                        &mut interaction,
+                    );
+                });
             });
-        });
 
         // Before view.ready: Welcome is buffered, door not applied yet.
         app.update();
-        assert!(app.world().resource::<NetworkState>().pending_welcome.is_some());
+        assert!(app
+            .world()
+            .resource::<NetworkState>()
+            .pending_welcome
+            .is_some());
         assert!(!app.world().resource::<Town>().doors[0].open);
 
         // Once view.ready becomes true, buffered Welcome applies to Town & View.
         app.world_mut().resource_mut::<View>().ready = true;
         app.update();
-        assert!(app.world().resource::<NetworkState>().pending_welcome.is_none());
+        assert!(app
+            .world()
+            .resource::<NetworkState>()
+            .pending_welcome
+            .is_none());
         assert!(app.world().resource::<Town>().doors[0].open);
         assert_eq!(
             app.world().resource::<InteractionState>().local_role,

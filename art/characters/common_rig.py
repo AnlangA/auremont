@@ -2032,7 +2032,11 @@ def retarget_animation_library(
             ("protect", "Idle_Loop" if is_princess else "Sword_Idle", 32, None),
         ]
 
-    created_names: List[str] = []
+    # Disable NLA evaluation while authoring individual actions so previously pushed
+    # strips (e.g. horizontal `swim`) can never bleed into frame 1 of subsequent clips
+    # like `mount` when view_layer.update() runs on a freshly created action.
+    arm_obj.animation_data.use_nla = False
+    created_actions: List[Tuple[str, bpy.types.Action]] = []
     for logical_key, src_clip_name, n_out_frames, _ in clip_spec:
         src_act = bpy.data.actions[src_clip_name]
         f0, f1 = float(src_act.frame_range[0]), float(src_act.frame_range[1])
@@ -2040,6 +2044,7 @@ def retarget_animation_library(
         act = bpy.data.actions.new(name=logical_key)
         act.use_fake_user = True
         arm_obj.animation_data.action = act
+        bpy.context.view_layer.update()
 
         # Sample at 2-frame intervals (plus final frame) for crisp smooth glTF export
         frames = list(range(1, n_out_frames + 1, 2))
@@ -2060,13 +2065,18 @@ def retarget_animation_library(
             apply_secondary_motion(logical_key, t)
             _insert_pose_keyframe(arm_obj, fr, tracked)
 
+        created_actions.append((logical_key, act))
+
+    arm_obj.animation_data.action = None
+    arm_obj.animation_data.use_nla = True
+    created_names: List[str] = []
+    for logical_key, act in created_actions:
         track = arm_obj.animation_data.nla_tracks.new()
         track.name = logical_key
         strip = track.strips.new(logical_key, 1, act)
         strip.name = logical_key
         created_names.append(logical_key)
 
-    arm_obj.animation_data.action = None
     _pose_reset(arm_obj)
 
     # Clean up temporary source armature, mesh, and source actions

@@ -119,32 +119,54 @@ fn illuminate(
         (With<GlowLight>, Without<Camera3d>),
     >,
     mut nearby: Local<Vec<(f32, usize)>>,
+    mut cached_slots: Local<Vec<(usize, f32)>>,
+    mut last_cam: Local<Option<(Vec3, Vec3, usize)>>,
 ) {
-    nearby.clear();
+    let cam_pos = camera.translation;
     let forward = *camera.forward();
-    for (i, fixture) in fixtures.0.iter().enumerate() {
-        let v = fixture.center - camera.translation;
-        let distance = v.length_squared();
-        if distance < DISTANCE * DISTANCE {
-            // Give lamps ahead priority, without switching off nearby light
-            // sources just because the player turned away from the fixture.
-            let depth = v.dot(forward);
-            let cost = distance + (-depth - 2.).max(0.).powi(2) * 3.;
-            nearby.push((cost, i));
+    let need_rescan = match *last_cam {
+        Some((prev_pos, prev_fwd, prev_len)) => {
+            prev_len != fixtures.0.len()
+                || prev_pos.distance_squared(cam_pos) >= 1.0
+                || prev_fwd.dot(forward) < 0.985
+        }
+        None => true,
+    };
+
+    if need_rescan {
+        *last_cam = Some((cam_pos, forward, fixtures.0.len()));
+        nearby.clear();
+        for (i, fixture) in fixtures.0.iter().enumerate() {
+            let v = fixture.center - cam_pos;
+            let distance = v.length_squared();
+            if distance < DISTANCE * DISTANCE {
+                // Give lamps ahead priority, without switching off nearby light
+                // sources just because the player turned away from the fixture.
+                let depth = v.dot(forward);
+                let cost = distance + (-depth - 2.).max(0.).powi(2) * 3.;
+                nearby.push((cost, i));
+            }
+        }
+        nearby.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        // As the pool fills up, fade at the distance of the first unlit lamp.
+        // Adjacent candidates can trade rank without visible popping.
+        let limit = nearby
+            .get(COUNT)
+            .map_or(DISTANCE * DISTANCE, |x| x.0.min(DISTANCE * DISTANCE))
+            .max(1.);
+        cached_slots.clear();
+        for &(cost, index) in nearby.iter().take(COUNT) {
+            let x = ((1. - cost / limit) * 2.1).clamp(0., 1.);
+            let fade = x * x * (3. - 2. * x);
+            cached_slots.push((index, fade));
         }
     }
-    nearby.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
-    // As the pool fills up, fade at the distance of the first unlit lamp.
-    // Adjacent candidates can trade rank without visible popping.
-    let limit = nearby
-        .get(COUNT)
-        .map_or(DISTANCE * DISTANCE, |x| x.0.min(DISTANCE * DISTANCE))
-        .max(1.);
+
     let t = time.elapsed_secs();
     let night_boost = 1. + 1.15 * daylight.twilight() + 2.35 * daylight.night();
     let range_boost = 1. + 0.45 * daylight.twilight() + 0.85 * daylight.night();
     for (slot, (mut light, mut transform, mut visibility)) in pool.iter_mut().enumerate() {
-        let Some(&(cost, index)) = nearby.get(slot) else {
+        let Some(&(index, fade)) = cached_slots.get(slot) else {
             if *visibility != Visibility::Hidden {
                 *visibility = Visibility::Hidden;
             }
@@ -158,8 +180,6 @@ fn illuminate(
         if *visibility != Visibility::Inherited {
             *visibility = Visibility::Inherited;
         }
-        let x = ((1. - cost / limit) * 2.1).clamp(0., 1.);
-        let fade = x * x * (3. - 2. * x);
         let phase = pos.dot(Vec3::new(3.45, 1.38, 2.47));
         let flicker = 1. + 0.028 * (t * 7.3 + phase).sin() + 0.016 * (t * 13.1 - phase).sin();
         light.range = (1.8 + source.size * 2.4) * range_boost;

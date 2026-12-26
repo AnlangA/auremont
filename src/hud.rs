@@ -658,10 +658,18 @@ fn spawn_network_overlay(
     let paper = Color::srgb(0.952, 0.934, 0.862);
     let status_text = match &net.status {
         crate::network::ConnectionStatus::Offline => {
-            if cn { "离线（单机）".into() } else { "Offline (Solo)".into() }
+            if cn {
+                "离线（单机）".into()
+            } else {
+                "Offline (Solo)".into()
+            }
         }
         crate::network::ConnectionStatus::Connecting => {
-            if cn { "连接中…".into() } else { "Connecting…".into() }
+            if cn {
+                "连接中…".into()
+            } else {
+                "Connecting…".into()
+            }
         }
         crate::network::ConnectionStatus::Online => {
             if cn {
@@ -676,14 +684,22 @@ fn spawn_network_overlay(
         .map(|i| role_label(i.local_role, cn))
         .unwrap_or("Knight");
     let partner_str = if net.remote.present {
-        if cn { "已加入" } else { "Connected" }
+        if cn {
+            "已加入"
+        } else {
+            "Connected"
+        }
     } else if cn {
         "等待同伴"
     } else {
         "Waiting for partner"
     };
     let btn_label = if net.is_active_or_connecting() {
-        if cn { "断开连接  (F3)" } else { "Disconnect  (F3)" }
+        if cn {
+            "断开连接  (F3)"
+        } else {
+            "Disconnect  (F3)"
+        }
     } else if cn {
         "连接服务器  (F3)"
     } else {
@@ -711,7 +727,11 @@ fn spawn_network_overlay(
         ))
         .with_children(|p| {
             p.spawn((
-                Text::new(if cn { "联机状态   (F2 关闭)" } else { "Multiplayer   (F2 Close)" }),
+                Text::new(if cn {
+                    "联机状态   (F2 关闭)"
+                } else {
+                    "Multiplayer   (F2 Close)"
+                }),
                 TextFont {
                     font: font.clone(),
                     font_size: 17.,
@@ -721,7 +741,11 @@ fn spawn_network_overlay(
             ));
             for line in [
                 format!("{}: {}", if cn { "状态" } else { "Status" }, status_text),
-                format!("{}: {}", if cn { "地址" } else { "Server" }, net.target_addr),
+                format!(
+                    "{}: {}",
+                    if cn { "地址" } else { "Server" },
+                    net.target_addr
+                ),
                 format!("{}: {}", if cn { "角色" } else { "Role" }, role_str),
                 format!("{}: {}", if cn { "同伴" } else { "Partner" }, partner_str),
             ] {
