@@ -1,6 +1,7 @@
 """Château des Mélèzes, an alpine summer retreat and its fishing lakes."""
 from atelier import *
 import atelier
+import stairs
 from woodland import fir
 
 def _lamp(x,y,z,w):
@@ -128,7 +129,22 @@ def _dining():
 def _hall():
     group('County • Mélèzes / Salle des Cerfs')
     box(0,10,.001,39.53,19.36,.076,'marble')
-    box(0,10,7.95,39.55,19.56,.25,'timber')
+    # Leave a full stairwell through the oak joists up to the dormitory.
+    opening = (8.08, 12.13, 2.22, 5.32)
+    stairs.slab(0,10,8.075,39.55,19.56,*opening,'floor',.25)
+    stairs.well(opening, 8.075, 12.31)
+    with frame(0,10,8.075):
+        box(0,0,.016,4.2,18.02,.031,'red')
+        for s in (-1,1):
+            box(s*1.94,0,.04,.084,17.99,.017,'gold')
+            _lamp(s*10,0,2.58,866)
+            for y in (-5,0,5):
+                with frame(s*15.39,y,0,-s*pi/2):
+                    box(0,0,.29,2.19,3.39,.52,'oak')
+                    box(0,0,.63,2.11,3.28,.21,'linen')
+                    box(0,-.48,.775,2.17,2.32,.16,'navy')
+                    box(0,1.14,.82,1.62,.72,.23,'linen')
+                    box(0,1.61,.69,2.24,.16,1.34,'timber')
     box(0,9.54,.05,4.15,18.18,.019,'red')
     for s in (-1,1):
         box(s*1.93,9.54,.066,.081,18.1,.011,'gold')
@@ -156,8 +172,8 @@ def _hall():
         with frame(s*3.8,19.39): _stag(0,-.18,2.98)
     for j in range(6):
         y=1.1+j*3.55
-        box(0,y,7.69,39.59,.445,.325,'oak')
-        box(0,y,7.51,39.59,.269,.062,'gold')
+        stairs.slab(0,y,7.8525,39.59,.445,*opening,'oak',.325)
+        stairs.slab(0,y,7.541,39.59,.269,*opening,'gold',.062)
     for y in (5,13):
         cyl(0,y,6.94,.049,1.8,'iron',6)
         for i in range(12):

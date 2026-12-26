@@ -188,8 +188,10 @@ def _promenade(east):
             _lamp(s*4.88,d*5.33)
             _lamp(s*4.88,d*32.09)
             _lamp(s*48.81,d*4.91)
-            _seat(39.61*s,d*5.53,pi if d<0 else 0)
-            _seat(15.62*s,d*5.519,pi if d<0 else 0)
+            # Keep the two stair mouths behind the Royal Lists clear.
+            beside_lists = east and s<0 and d<0
+            _seat((42.4 if beside_lists else 39.61)*s,d*5.53,pi if d<0 else 0)
+            _seat((13.34 if beside_lists else 15.62)*s,d*5.519,pi if d<0 else 0)
             _seat(5.37*s,d*24.15,-s*pi/2)
             garden.bed(s*19.51,d*5.32,.01,4.11,1.31)
             x,y=s*5.166,d*16.481

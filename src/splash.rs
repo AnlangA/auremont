@@ -1,6 +1,6 @@
 //! Surface foam, trailing ripples and spray in one translucent draw call.
 //! Rings stay at their point of emission as the swimmer moves away.
-use crate::{motion::Action, View};
+use crate::{boat, motion::Action, View};
 use bevy::{
     asset::RenderAssetUsages,
     pbr::NotShadowCaster,
@@ -32,6 +32,13 @@ struct Wake {
     seed: u32,
     rings: Vec<Ring>,
     drops: Vec<Drop>,
+    skiffs: [SkiffTrail; boat::COUNT],
+}
+
+#[derive(Clone, Copy, Default)]
+struct SkiffTrail {
+    last: Option<Vec2>,
+    submerged: bool,
 }
 
 struct Ring {
@@ -131,6 +138,46 @@ impl Batch {
 }
 
 impl Wake {
+    fn row(&mut self, fleet: &boat::Fleet) {
+        for (id, skiff) in fleet.skiffs.iter().enumerate() {
+            if fleet.active != Some(id) && !skiff.remote {
+                self.skiffs[id] = SkiffTrail::default();
+                continue;
+            }
+            let last = self.skiffs[id].last.unwrap_or(skiff.pos);
+            let travel = skiff.pos - last;
+            let dir = Vec2::new(skiff.facing.sin(), skiff.facing.cos());
+            let side = dir.perp();
+            // Leave the stern wash in world space as the boat travels away.
+            if travel.length_squared() >= 0.52 * 0.52 {
+                let course = dir * travel.dot(dir).signum();
+                for s in [-1., 1.] {
+                    self.ring(
+                        skiff.pos - course * 1.78 + side * s * 0.58,
+                        course,
+                        0.,
+                        2.1,
+                        1.32,
+                        0.71,
+                    );
+                }
+                self.skiffs[id].last = Some(skiff.pos);
+            } else if self.skiffs[id].last.is_none() {
+                self.skiffs[id].last = Some(skiff.pos);
+            }
+            let down = skiff.blade_tip(1.).y < LAKE;
+            if self.skiffs[id].submerged != down {
+                for s in [-1., 1.] {
+                    let tip = skiff.blade_tip(s);
+                    let splash = Vec2::new(tip.x, -tip.z);
+                    self.ring(splash, dir, 0., 1.51, 0.83, 0.77);
+                    self.spray(splash, dir, if down { 11 } else { 6 }, 0.39);
+                }
+                self.skiffs[id].submerged = down;
+            }
+        }
+    }
+
     fn random(&mut self) -> f32 {
         self.seed = self.seed.wrapping_mul(1664525).wrapping_add(1013904223);
         (self.seed >> 8) as f32 / 16_777_216.
@@ -246,6 +293,7 @@ fn update(
         swimming.then_some(view.pos),
         view.motion.speed,
     );
+    wake.row(&view.boats);
     if view.aerial || (wake.rings.is_empty() && wake.drops.is_empty()) {
         *effect.1 = Visibility::Hidden;
         return;

@@ -80,7 +80,7 @@ def build(manor):
             __import__(name).build(manor,94+j*4)
 
 def scale(data):
-    for d in data['doors']:
+    for d in data['doors'] + data['windows']:
         for key in ('x','y','w'): d[key]*=PLAN
     for key in ('blocks','shelters'):
         data[key]=[(x*PLAN,y*PLAN,w*PLAN,d*PLAN,a) for x,y,w,d,a in data[key]]

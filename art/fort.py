@@ -1,5 +1,6 @@
 """Crown Gate, the Saint Elian viaduct and the island fortifications."""
 from atelier import *
+import stairs
 
 
 def _round_body(rings, n=24):
@@ -99,9 +100,10 @@ def _tower(name, x, y, a, r, z, spire=0, standard=False):
                 with frame(0, 0, a=i*tau/12):
                     vy = -(r+.24)*cos(pi/24)
                     # Inset lancets below the roof.
-                    arch(0, vy, z+.38, .60, 1.45, .064, 'glass', 6)
+                    with sash(0,vy,z+.38,.60,1.45,arched=True):
+                        arch(0, vy, z+.38, .60, 1.45, .064, 'glass', 6)
+                        box(0, vy-.073, z+1.02, .064, .055, 1.35, 'shade')
                     trim(0, vy-.052, z+.38, .60, 1.45, .13, .092, 'light', 6)
-                    box(0, vy-.073, z+1.02, .064, .055, 1.35, 'shade')
                     box(0, vy-.084, z+.38, .94, .24, .105, 'light')
             with frame(0, 0, a=-a):
                 _spire(r+.34, z+2.57, spire, standard)
@@ -112,6 +114,10 @@ def _tower(name, x, y, a, r, z, spire=0, standard=False):
             ])
             cyl(0, 0, z+.723, r-.40, .035, 'paving', 24)
             for i in range(12):
+                # Leave an opening towards the stair on the adjacent curtain.
+                gate = 3 if x > 0 else 9
+                if i == (gate if name.endswith(' / Garden') else 12-gate):
+                    continue
                 with frame(0, 0, a=i*pi/6):
                     _merlon(0, -r+.103, z+.72, .37*r, .65, 1.07)
             if standard:
@@ -189,6 +195,12 @@ def _enclosure():
         _tower(tag+' / Bailey', side*42, 13, side*pi/2, 2.76, 8.49, standard=True)
         _tower(tag+' / Garden', side*18, 42, pi, 2.76, 10.43)
         _postern(tag, side*42, -5, 0, -side*pi/2, 5.1)
+        # The curtain walk doubles as the landing for the last flight.
+        group('Curtain / '+tag+' watch stairs')
+        stairs.flight(side*41.78, 4.9, 5.55, 0, 1.33, 5.09, 3.68, 'stone')
+        stairs.gallery(side*41.78, 10.19, 9.23, 1.33, .4, 'paving')
+        stairs.flight(side*10.92, 41.78, 8.69, -side*pi/2, 1.33, 4.07, 2.48, 'stone')
+        stairs.gallery(side*15.19, 41.78, 11.17, .4, 1.33, 'paving')
     _postern('North', 0, 42, 4.5, 0, 5.8)
 
 
@@ -273,6 +285,25 @@ def _beacon(s, h, north):
             flag(0,0,h+7.18,.74)
 
 
+def _wall_walk(key):
+    # A sentry walk on the town side links the gatehouse to both curtains.
+    north = key == 'North'
+    z = 4.19 if north else 5.55
+    stairs.gallery(0, -3.15, z, 13.9, 1.76, 'paving')
+    stairs.rail((-6.95, -4.03, z), (6.95, -4.03, z))
+    stairs.rail((-5.45, -2.27, z), (5.45, -2.27, z))
+    for side in (-1, 1):
+        stairs.gallery(6.2*side, -1.81, z, 1.5, .92, 'paving')
+        box(5.85*side, -2.86, z-.28, .66, 2.35, .29, 'shade')
+        bar((5.85*side, -1.48, z-1.8), (5.85*side, -3.85, z-.26), .32, .32, 'stone')
+        # The southern curtain is too short to take another flight.
+        if north or (side == 1) == (key == 'West'):
+            run = 6.45 if north else 7.8
+            stairs.flight(side*(6.95+run), -3.15, 0, side*pi/2, 1.53, run, z, 'stone')
+        else:
+            stairs.rail((6.95*side, -4.03, z), (6.95*side, -1.35, z))
+
+
 def _postern(key, x, y, level, angle, h):
     """A double leaf swings out onto the bridge under a raised portico."""
     group(key+' Gate / Barbican')
@@ -343,6 +374,7 @@ def _postern(key, x, y, level, angle, h):
                     bar((0,-2.358,1.05),(.32*cos(t),-2.358,1.05+.32*sin(t)),.053,.041,'gold')
                 ball(0,-2.379,1.05,.113,.068,.113,'gold')
         box(0,0,crown+2.649,7.436,.146,.143,'gold')
+        _wall_walk(key)
     # Door mesh coordinates are local to the hinge, independent of gate heading.
     _gate_fittings(key,2.8,h-2.8)
 
@@ -431,9 +463,14 @@ def _gate():
                     for j in range(14):
                         box(s*5.72, -.044, .9+.631*j, .62 if j%2 else .42,
                             .23, .608, 'light')
-            box(0, .235, 10.02, 10.47, .73, .56, 'stone')
-            box(0, .235, 10.33, 10.56, .79, .11, 'light')
+            # Leave a pair of openings on the courtyard side for the wall walk.
+            spans = [(0,10.47)] if side < 0 else [(0,2.18),(-4.035,2.4),(4.035,2.4)]
+            for at,width in spans:
+                box(at, .235, 10.02, width, .73, .56, 'stone')
+                box(at, .235, 10.33, width+.09, .79, .11, 'light')
             for i in range(-2, 3):
+                if side > 0 and abs(i) == 1:
+                    continue
                 _merlon(i*1.89, .235, 10.385, 1.06, .72, .96)
         for y in (-36.77, -32.97, -31.36):
             box(side*2.65, y, 3.50, .16, .44, .24, 'shade')
@@ -444,6 +481,32 @@ def _gate():
             poly = [(r*cos(t), 3.75+r*sin(t)) for t,r in
                     ((a,2.59), (a,2.72), (b,2.72), (b,2.59))]
             solid(poly, y-.12, y+.12, 'light')
+
+    # The two city stairs join the quay at a half-landing. A shorter flight
+    # follows each curtain out to its watchtower, clear of the outer merlons.
+    group('Crown Gate / Wall walk')
+    for s in (-1,1):
+        stairs.flight(s*18.68,-31.27,0,s*pi/2,1.56,7.26,5.16,'light')
+        stairs.gallery(s*10.43,-30.685,5.16,1.98,3.93,'paving')
+        stairs.rail((s*9.44,-28.72,5.16),(s*11.42,-28.72,5.16))
+        stairs.rail((s*9.44,-30.35,5.16),(s*9.44,-32.65,5.16))
+        for x in (9.62,11.24):
+            for y in (-32.28,-28.9):
+                box(s*x,y,2.505,.28,.28,5.01,'timber')
+                block(s*x,y,.28,.28)
+        stairs.flight(s*9.44,-29.6,5.16,s*pi/2,1.5,6.33,4.67,'light')
+        stairs.gallery(s*2.1,-29.735,9.83,2.02,2.02,'paving')
+        stairs.rail((s*1.09,-28.725,9.83),(s*3.11,-28.725,9.83))
+        stairs.rail((s*1.09,-30.745,9.83),(s*1.09,-28.725,9.83))
+        for x in (1.32,2.88):
+            bar((s*x,-30.88,8.16),(s*x,-28.89,9.65),.19,.22,'oak')
+        for x,y,h in ((15.05,-31.27,2.44),(6.275,-29.6,7.355)):
+            box(s*x,y,h/2,.42,1.26,h,'stone')
+            box(s*x,y,.24,.62,1.46,.48,'shade')
+            box(s*x,y,h-.22,.62,1.43,.145,'light')
+            block(s*x,y,.62,1.46)
+        stairs.flight(s*15.08,-33.87,5.16,-s*pi/2,1.39,4.61,3.06,'light')
+        stairs.gallery(s*20.095,-33.87,8.22,.81,1.39,'paving')
 
 
 def _bridge_arch(y, pitch):

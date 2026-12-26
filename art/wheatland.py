@@ -1,6 +1,7 @@
 """Royal demesne of Saint Colman: cereal strips and an aisled threshing barn."""
 from atelier import *
 import atelier
+import stairs
 from woodland import fir
 
 # Dry straw, green-gold stubble, shaded stalks, and highlights on ripe ears.
@@ -152,11 +153,7 @@ def _shell():
             with frame(x+s*.27,y,0,s*pi/2):
                 window(0,-.03,3.07,1.663,4.585)
             with frame(x-s*.29,y,0,-s*pi/2):
-                arch(0,-.02,3.07,1.67,4.59,.055,'glass')
                 trim(0,-.07,3.07,1.67,4.59,.188,.176,'stone')
-                for j in range(3):
-                    box((j-1)*.481,-.067,5.178,.039,.039,4.14,'gold')
-                for z in (4.09,5.44,6.79): box(0,-.078,z,1.64,.067,.059,'oak')
             y=i*34/7
             box(x+s*.528,y,4.02,.931,.63,8.04,'stone')
             box(x+s*.528,y,.677,1.308,.917,1.354,'shade')
@@ -220,6 +217,7 @@ def _drum(x,y):
 
 def _hall(rng):
     group('County • Wheatland trusses and threshing engines')
+    stairs.tribune(3.47, 6.32, 19.65, 3.07, 2.51, 1.6, 9.72)
     for i in range(8):
         y=.532+4.698*i
         box(0,y,8.766,27.4,.416,.518,'timber')

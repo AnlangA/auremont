@@ -2,6 +2,7 @@
 from atelier import *
 import atelier
 import garden
+import stairs
 
 IVORY='light'
 LIME='#f7d9a2'
@@ -78,6 +79,24 @@ def _tower():
     _onion(23.17,2.97)
 
 
+def _nave_light(x):
+    # The colored lozenges face the nave, on the back of the same leaf.
+    trim(x,-.065,3,2.66,7.59,.18,.18,IVORY,8)
+    box(x,-.11,2.96,3.2,.36,.135,'shade')
+    with frame(x,0):
+        with sash(0,-.025,3,2.66,7.59,arched=True):
+            arch(0,-.025,3,2.66,7.59,.07,AZURE,8)
+            for k in range(-2,3):
+                u=k*.416
+                for j in range(7):
+                    z=3.52+j*.845
+                    solid([(u,z-.371),(u+.174,z),(u,z+.371),(u-.174,z)],.015,.033,
+                          ('glow','copper',RUBY)[(k+j)%3])
+            box(0,-.025,6.72,.077,.15,7.44,'gold')
+            box(0,-.025,7.22,2.66,.15,.09,'gold')
+            box(0,-.025,9.26,2.66,.15,.09,IVORY)
+
+
 def _sanctuary():
     # The nave stands on the north bank of an open parvis.
     portal(0,0,0,3.6,5.19,.72,'plaster',21.25,14.56)
@@ -93,7 +112,7 @@ def _sanctuary():
         with frame(10.67*s,14.63,0,s*pi/2):
             for j in range(6):
                 x=(j-2.5)*4.82
-                window(x,0,3,2.66,7.59)
+                _nave_light(x)
                 box(x,0,11.33,3.43,.59,.34,IVORY)
                 box(x,0,11.57,3.14,.45,.135,'gold')
                 box(x-2.41,-.26,7.08,.81,.95,14.12,IVORY)
@@ -149,14 +168,15 @@ def _sanctuary():
     ball(0,-1.03,22.57,.4,.4,.48,'gold')
     beam((0,-.39,10.01),(0,-.68,10.01),2.76,IVORY,36)
     beam((0,-.68,10.01),(0,-.81,10.01),2.48,'gold',36)
-    beam((0,-.81,10.01),(0,-.88,10.01),2.24,'glass',36)
-    for k in range(12):
-        def point(t,r): return (sin(t)*r,10.01+cos(t)*r)
-        a=pi*k/6
-        solid([point(a,.41),point(a-.198,1.12),point(a,2.11),point(a+.198,1.12)],-.97,-.89,SIENNA if k%2 else 'glow')
-        a+=pi/12
-        bar((sin(a)*.46,-.932,10.01+cos(a)*.46),(sin(a)*2.31,-.932,10.01+cos(a)*2.31),.076,.07,'gold')
-    beam((0,-.84,10.01),(0,-1.04,10.01),.52,'gold',12)
+    with sash(0,-.845,7.77,4.48,4.48,round_pane=True):
+        beam((0,-.81,10.01),(0,-.88,10.01),2.24,'glass',36)
+        for k in range(12):
+            def point(t,r): return (sin(t)*r,10.01+cos(t)*r)
+            a=pi*k/6
+            solid([point(a,.41),point(a-.198,1.12),point(a,2.11),point(a+.198,1.12)],-.97,-.89,SIENNA if k%2 else 'glow')
+            a+=pi/12
+            bar((sin(a)*.46,-.932,10.01+cos(a)*.46),(sin(a)*2.31,-.932,10.01+cos(a)*2.31),.076,.07,'gold')
+        beam((0,-.84,10.01),(0,-1.04,10.01),.52,'gold',12)
     atelier.roof(0,14.56,22.5,30.46)
     with frame(0,29.66,0,pi):
         for x in (-7,-3.5,0,3.5,7): window(x,0,3.6,1.93,6.25)
@@ -164,6 +184,8 @@ def _sanctuary():
 
 
 def _nave():
+    # Choir loft between the bell towers and the first pair of nave columns.
+    stairs.tribune(4.08, 5.94, 18.78, 1.54, 8.44, 1.58, 9.14, 'light')
     box(0,14.68,-.027,20.96,29.37,.088,'shade')
     for i in range(-7,8):
         for j in range(21):
@@ -173,17 +195,8 @@ def _nave():
         box(1.59*s,13.31,.049,.107,25.8,.021,'gold')
         for i in range(6):
             y=4.81+i*4.24
-            with frame(9.86*s,y,0,-s*pi/2):
-                arch(0,-.01,2.66,2.61,7.77,.126,AZURE,8)
-                trim(0,-.16,2.66,2.61,7.77,.21,.22,IVORY)
-                for k in range(-2,3):
-                    x=k*.416
-                    for j in range(7):
-                        z=3.34+j*.845
-                        solid([(x,z-.371),(x+.174,z),(x,z+.371),(x-.174,z)],-.104,-.086,
-                              ('glow','copper',RUBY)[(k+j)%3])
-                bar((0,-.121,2.66),(0,-.121,10.37),.077,.091,'gold')
-                box(0,-.123,7.22,2.69,.11,.09,'gold')
+            with frame(9.86*s,14.63+(i-2.5)*4.82,0,-s*pi/2):
+                trim(0,-.16,3,2.66,7.59,.21,.22,IVORY)
             x=6.68*s
             cyl(x,y,4.22,.421,8.42,'plaster',12,.361)
             block(x,y,1.18,1.18)

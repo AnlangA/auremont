@@ -60,7 +60,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-mkdir -p "${STAGE_DIR}/crates"
+mkdir -p "${STAGE_DIR}/crates" "${STAGE_DIR}/assets"
+cp "${REPO_ROOT}/assets/town.json" "${STAGE_DIR}/assets/town.json"
 cp "${SCRIPT_DIR}/Cargo.server.toml" "${STAGE_DIR}/Cargo.toml"
 cp -R "${REPO_ROOT}/crates/auremont_proto" "${STAGE_DIR}/crates/auremont_proto"
 cp -R "${REPO_ROOT}/crates/auremont_server" "${STAGE_DIR}/crates/auremont_server"

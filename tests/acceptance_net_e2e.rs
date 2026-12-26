@@ -282,7 +282,40 @@ fn two_real_network_clients_sync_spawn_pose_doors_interaction_ping_and_disconnec
         },
     );
 
-    // 2b. Dismount both horses at distinct parked spots and move riders together on foot,
+    // The remote hull and its passenger must agree even across a teleport to the water.
+    let boat_pos = Vec2::new(77., -47.);
+    {
+        let mut rower = knight_app.world_mut().resource_mut::<View>();
+        rower.mounted = false;
+        rower.boats.active = Some(0);
+        rower.pos = boat_pos;
+        rower.motion = Motion::at(boat_pos, 1.35);
+        rower.motion.feet = -4.5;
+        rower.motion.phase = 0.4;
+        rower.motion.speed = 1.5;
+    }
+    step_both_until(
+        &mut knight_app,
+        &mut princess_app,
+        Duration::from_secs(3),
+        "remote skiff and rower share pose and phase",
+        |_, p| {
+            let skiff = p.world().resource::<View>().boats.skiffs[0];
+            let rower = p
+                .world()
+                .resource::<InteractionState>()
+                .actor(CharacterRole::Knight);
+            skiff.remote
+                && rower.boat == Some(0)
+                && skiff.pos == boat_pos
+                && skiff.pos == rower.pos
+                && skiff.facing == rower.facing
+                && skiff.phase == rower.phase
+                && skiff.phase == 0.4
+        },
+    );
+
+    // Dismount at distinct parked spots and move riders together on foot,
     // verifying parked `horse_pos` / `horse_heading` replicate independently.
     let k_park_pos = Vec2::new(4.2, -57.5);
     let k_park_heading = 1.15f32;
@@ -292,6 +325,7 @@ fn two_real_network_clients_sync_spawn_pose_doors_interaction_ping_and_disconnec
     let p_foot_pos = Vec2::new(2.2, -60.0);
     {
         let mut kv = knight_app.world_mut().resource_mut::<View>();
+        kv.boats.leave();
         kv.mounted = false;
         kv.horse_pos = k_park_pos;
         kv.horse_heading = k_park_heading;
@@ -320,7 +354,11 @@ fn two_real_network_clients_sync_spawn_pose_doors_interaction_ping_and_disconnec
             let pi = p.world().resource::<InteractionState>();
             let remote_p = ki.actor(CharacterRole::Princess);
             let remote_k = pi.actor(CharacterRole::Knight);
-            !remote_p.mounted
+            let parked = p.world().resource::<View>().boats.skiffs[0];
+            !parked.remote
+                && parked.pos == boat_pos
+                && remote_k.boat.is_none()
+                && !remote_p.mounted
                 && !remote_k.mounted
                 && remote_k.pos.distance(k_foot_pos) < 0.15
                 && remote_k.action == Action::Walk
@@ -449,6 +487,59 @@ fn two_real_network_clients_sync_spawn_pose_doors_interaction_ping_and_disconnec
             )
         },
     );
+
+    // Check high-five contact after several controller updates in both clients.
+    {
+        let mut pi = princess_app.world_mut().resource_mut::<InteractionState>();
+        pi.selected_kind = InteractionKind::HighFive;
+        pi.trigger_or_accept().unwrap();
+    }
+    step_both_until(
+        &mut knight_app,
+        &mut princess_app,
+        Duration::from_secs(3),
+        "Knight receives HighFive proposal",
+        |k, _| {
+            matches!(
+                k.world().resource::<InteractionState>().phase,
+                InteractionPhase::PendingRequest {
+                    kind: InteractionKind::HighFive,
+                    ..
+                }
+            )
+        },
+    );
+    knight_app
+        .world_mut()
+        .resource_mut::<InteractionState>()
+        .trigger_or_accept()
+        .unwrap();
+    step_both_until(
+        &mut knight_app,
+        &mut princess_app,
+        Duration::from_secs(3),
+        "both avatars hold their high-five positions",
+        |k, p| {
+            [k, p].iter().all(|app| {
+                matches!(
+                    app.world().resource::<InteractionState>().phase,
+                    InteractionPhase::Active {
+                        kind: InteractionKind::HighFive,
+                        elapsed,
+                        ..
+                    } if elapsed > 0.25
+                )
+            })
+        },
+    );
+    let knight = knight_app.world().resource::<View>();
+    let princess = princess_app.world().resource::<View>();
+    let axis = princess.pos - knight.pos;
+    assert!((axis.length() - 0.76).abs() < 0.001);
+    for (view, direction) in [(knight, axis), (princess, -axis)] {
+        let yaw = view.motion.facing;
+        assert!(Vec2::new(yaw.sin(), yaw.cos()).dot(direction.normalize()) > 0.999);
+    }
 
     // 5. Ping / Pong RTT check (trigger Ping timer past 1.0s).
     step_both_until(

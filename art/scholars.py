@@ -1,5 +1,6 @@
 """The Astral College. A copper observatory stands over its octagonal reading room."""
 from atelier import *
+import stairs
 
 A = pi/8
 AZURE = '#182b43'
@@ -118,23 +119,21 @@ def _front():
 def _bay(x,width,inside):
     # High semicircular windows with dark inset glass and gilded fanlights.
     y=0
-    if inside:
-        m='#b3a882'
-    else:
-        m='glass'
     w=width*.58
     z=1.46
-    arch(x,y-.048,z,w,6.93,.104,m,12)
     trim(x,y-.111,z,w,6.93,.211,.235,'shade',12)
     trim(x,y-.125,z,w+.47,7.165,.16,.096,'light',12)
     center=z+6.93-w*.5
-    for s in (-1,0,1):
-        box(x+s*w*.248,-.134,(z+center)*.5,.064,.065,center-z,'timber')
-    for i in range(5):
-        box(x,-.142,z+i*(center-z)*.25,w,.064,.073,'gold' if i==4 else 'timber')
-    for i in range(1,6):
-        bar((x,-.13,center),(x+w*.5*cos(i*pi/6),-.13,center+w*.5*sin(i*pi/6)),
-            .041,.064,'gold')
+    if not inside:
+        with sash(x,y-.048,z,w,6.93,arched=True):
+            arch(x,y-.048,z,w,6.93,.104,'glass',12)
+            for s in (-1,0,1):
+                box(x+s*w*.248,-.134,(z+center)*.5,.064,.065,center-z,'timber')
+            for i in range(5):
+                box(x,-.142,z+i*(center-z)*.25,w,.064,.073,'gold' if i==4 else 'timber')
+            for i in range(1,6):
+                bar((x,-.13,center),(x+w*.5*cos(i*pi/6),-.13,center+w*.5*sin(i*pi/6)),
+                    .041,.064,'gold')
     box(x,-.156,z-.06,w+.91,.43,.16,'light')
     box(x,-.148,z-.216,w+.71,.35,.14,'shade')
     box(x,-.217,8.51,.31,.247,.53,'light')
@@ -251,15 +250,14 @@ def _drum():
                 # Paired round-headed lunettes.
                 for s in (-1,1):
                     x=s*1.59
-                    arch(x,-.53,11.46,2.44,5.71,.16,'glass')
                     trim(x,-.62,11.46,2.44,5.71,.25,.22,'light')
                     trim(x,-.679,11.46,2.87,5.93,.245,.093,'shade')
-                    arch(x,.54,11.46,2.44,5.71,.16,'#96b5b7')
                     trim(x,.62,11.46,2.44,5.71,.24,.29,'light')
-                    for j in (-1,1):
-                        box(x,.633*j,14.27,.12,.129,5.58,'light')
+                    with sash(x,-.53,11.46,2.44,5.71,arched=True):
+                        arch(x,-.53,11.46,2.44,5.71,.16,'glass')
+                        box(x,-.633,14.27,.12,.129,5.58,'light')
                         for z in [13.15,14.65,15.95]:
-                            box(x,.644*j,z,2.45,.098,.091,'gold')
+                            box(x,-.644,z,2.45,.098,.091,'gold')
                 box(w,-.59,14.44,.86,1.22,7.59,'light',A)
                 box(w,-.98,14.4,.5,.85,6.2,'shade',A)
                 box(w,.32,14.16,.58,.91,7.92,'light',A)
@@ -316,7 +314,7 @@ def _observatory():
     z=curve(1)[1]
     cyl(0,0,z,2.61,.32,'copper',24)
     cyl(0,0,z+.266,2.41,.21,'gold',24)
-    cyl(0,0,z+1.63,1.89,2.65,'glass',16)
+    lantern_glazing(z+1.63,1.89,2.65)
     for j in range(8):
         a=j*pi/4
         cyl(1.951*sin(a),1.951*cos(a),z+1.63,.18,2.65,'light',8,.145)
@@ -362,6 +360,26 @@ def _reading():
         lights.append((x-158,y+32,z,w))
 
 
+def _reading_gallery():
+    """The upper reading rail runs over the bookcases, clear of the drum."""
+    group('Astral College | North reading gallery')
+    z = 4.65
+    stairs.gallery(0,13.85,z,34.6,3.9)
+    box(0,11.92,z-.21,34.6,.23,.17,'timber')
+    box(0,11.79,z-.21,34.6,.039,.058,'gold')
+    stairs.rail((-11,11.94,z),(11,11.94,z))
+    for side in (-1,1):
+        stairs.flight(side*12,4.5,.03,0,2,7.4,z-.03)
+        stairs.rail((13*side,11.94,z),(17.26*side,11.94,z))
+        for x in (2.25,6.75,15.75):
+            _column(side*x,12.1,.03,z-.33,.24)
+        # Brass armillary stations above the gallery, flanking the central view.
+        with frame(6.75*side,14.51,z):
+            cyl(0,0,.42,.23,.84,'oak',8,.15)
+            cyl(0,0,.86,.38,.08,'gold',12)
+            _sphere(0,0,1.46,.52)
+
+
 def build():
     with frame(-158,32):
         group('Astral College | Regulator portico')
@@ -373,6 +391,7 @@ def build():
         _observatory()
         _reading()
         _stacks()
+        _reading_gallery()
 
 
 def _shelf(rng):

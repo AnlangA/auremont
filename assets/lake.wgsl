@@ -60,10 +60,12 @@ fn trace_lake(origin: vec3<f32>, ray: vec3<f32>, environment: vec3<f32>) -> vec3
     let step = view.clip_from_world * vec4(ray, 0.0);
     var last = 0.0;
     var t = 0.32;
-    for (var i = 0; i < 18; i++) {
+    // The next step lands past the 175 m reflection fade limit.
+    for (var i = 0; i < 17; i++) {
         let clip = start + step * t;
+        if clip.w <= 0.0 { break; }
         let uv = clip.xy / clip.w * vec2(0.5, -0.5) + 0.5;
-        if clip.w <= 0.0 || any(uv < vec2(0.0)) || any(uv >= vec2(1.0)) { break; }
+        if any(uv < vec2(0.0)) || any(uv >= vec2(1.0)) { break; }
         let pos = view.viewport.xy + uv * view.viewport.zw;
         let depth = prepass_depth(vec4(pos, 0.0, 1.0), 0u);
         if depth * clip.w > clip.z {
@@ -168,7 +170,7 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
 #ifdef DEPTH_PREPASS
     let scene_ndc = prepass_depth(mesh.position, 0u);
     let water_ndc = mesh.position.z;
-    if scene_ndc > 0.0 && scene_ndc < water_ndc {
+    if dist_eye < 140.0 && scene_ndc > 0.0 && scene_ndc < water_ndc {
         let view_dist = max(-depth, 0.1);
         let water_column = view_dist * (water_ndc / scene_ndc - 1.0);
         let shallow = exp(-water_column * 0.72) * (1.0 - smoothstep(28.0, 140.0, dist_eye));
@@ -196,8 +198,15 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
     let mountain = smoothstep(0.055, 0.27, reflected.y + swell(reflected.xz * 11.0).x * 0.092);
     mirror *= mix(vec3(0.26, 0.38, 0.41), vec3(1.0), mountain);
 #ifdef DEPTH_PREPASS
-    let softened = normalize(vec3(slope.x * 0.45, 1.0, slope.y * 0.56));
-    mirror = trace_lake(p, reflect(-to_eye, softened), mirror);
+    // Keep accurate hull and shoreline reflections close to the viewer. Distant
+    // water smoothly switches to the sky reflection without a per-pixel ray march.
+    let reflection_range = mix(320.0, 145.0, rain);
+    let detail = 1.0 - smoothstep(0.62 * reflection_range, reflection_range, dist_eye);
+    if detail > 0.0 {
+        let softened = normalize(vec3(slope.x * 0.45, 1.0, slope.y * 0.56));
+        let hit = trace_lake(p, reflect(-to_eye, softened), mirror);
+        mirror = mix(mirror, hit, detail);
+    }
 #endif
     let fresnel = 0.085 + glancing * 0.65 + (1.0 - facing) * 0.102;
     var color = mix(body, mirror * vec3(0.74, 0.91, 0.99), fresnel);
@@ -211,10 +220,12 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
     ) * (0.45 + 0.55 * shade);
     color = mix(color, foam_col, shore_foam * 0.56);
 
-    // Dynamic solar / lunar glitter trail across the waves.
+    // Broaden sub-pixel sun glints while preserving their integrated brightness.
     let spec_scale = mix(1.0, 0.42, night);
+    let sharpness = mix(1700.0, 160.0, smoothstep(0.04, 0.4, scale));
     color += (1.0 - overcast) * shade * glint_tint.rgb * spec_scale * (
-        0.21 * pow(glint, 18.0) + 1.15 * pow(glint, 165.0) + 22.0 * pow(glint, 1700.0)
+        0.21 * pow(glint, 18.0) + 1.15 * pow(glint, 165.0)
+        + 22.0 * (sharpness / 1700.0) * pow(glint, sharpness)
     );
 
     // Lightning column reflection on disturbed water.

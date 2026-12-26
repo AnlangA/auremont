@@ -1,5 +1,6 @@
 """The Palm House. A glass central nave, fern galleries, and winter water garden."""
 import atelier
+import stairs
 from atelier import *
 
 _FRAME = '#21494a'
@@ -76,13 +77,22 @@ def _wall(count,width,base,top,rng,plinth=True):
     box(0,0,base+.64*l,w,.15,.119,_FRAME)
     for i in range(count):
         x=width*(i+.5-.5*count)
-        box(x,0,base+l/2,.059,.14,l,_FRAME)
-        for s in (-1,1):
-            u=x+s*width*.25
-            box(u,0,base+.32*l,width*.5,.035,.64*l,rng.choice(_AZURE[2:]))
-            if i%3:
-                box(u,0,base+.812*l,width*.5,.035,.34*l,rng.choice(_AZURE[:4]))
-            bar((x+s*width*.5,0,base+.64*l),(x,0,top-.13),.049,.128,'copper')
+        # Glazing between freestanding pilasters. Preserve the open upper vents.
+        span=width-.14
+        lower=.64*l-.06
+        height=l-.27 if i%3 else lower
+        with sash(x,-.09,base,span,height,opening=0):
+            box(x,-.09,base+height/2,.059,.14,height,_FRAME)
+            for s in (-1,1):
+                u=x+s*span*.25
+                box(u,-.09,base+lower/2,span*.5,.035,lower,rng.choice(_AZURE[2:]))
+                if i%3:
+                    upper=height-.64*l-.06
+                    box(u,-.09,base+height-upper/2,span*.5,.035,upper,rng.choice(_AZURE[:4]))
+                    bar((x+s*span*.5,-.09,base+.64*l),(x,-.09,top-.27),.049,.128,'copper')
+        if not i%3:
+            for s in (-1,1):
+                bar((x+s*width*.5,0,base+.64*l),(x,0,top-.13),.049,.128,'copper')
     for i in range(count+1):
         x=width*(i-.5*count)
         box(x,0,base+l/2,.13,.243,l,_FRAME)
@@ -279,6 +289,18 @@ def _seat(x,y,a):
             ball(x,-.257,.755,.053,.063,.064,'gold',6)
 
 
+def _canopy_walk():
+    # The upper walk follows the iron spring line of the two lateral roofs.
+    z = 4.74
+    stairs.gallery(0, 8.37, z, 11.67, 2.74, 'copper')
+    stairs.rail((-3.32, 7, z), (3.32, 7, z))
+    bar((-5.86, 7, z-.19), (5.86, 7, z-.19), .17, .24, _FRAME)
+    for side in (-1, 1):
+        stairs.flight(4.04*side, .12, 0, 0, 1.44, 6.88, z, 'copper')
+        stairs.rail((4.76*side, 7, z), (5.79*side, 7, z))
+        stairs.rail((5.79*side, 7, z), (5.79*side, 9.74, z))
+        beam((6*side, 5, 3.41), (5.76*side, 7.07, z-.17), .13, _FRAME)
+
 def build():
     rng=random.Random(1397)
     group('District • Palm House')
@@ -289,7 +311,8 @@ def build():
             box(s*x,0,.038,.18,19.9,.023,'shade')
         with frame(16*s,0,0,pi*s/2):
             _wall(10,2,1.08,4.74,rng)
-        with frame(6*s,0,0,pi*s/2):
+        # Open the clerestory into the nave, clear of the curved side roofs.
+        with frame(6*s,0,0,-pi*s/2):
             _wall(10,2,4.74,9.33,rng,False)
         for t in (-1,1):
             with frame(11*s,10*t,0,pi if t==1 else 0):
@@ -302,6 +325,7 @@ def build():
     _arch_roof(0,6,9.33,6.17,20,rng)
     group('District • Lotus and fern beds')
     _pool(rng)
+    _canopy_walk()
     for s in (-1,1):
         for y in (-3.31,1.81):
             _seat(15.06*s,y,-pi*s/2)

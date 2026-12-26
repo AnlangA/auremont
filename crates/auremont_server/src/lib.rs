@@ -6,9 +6,10 @@
 
 use auremont_proto::{
     encode_line, read_msg_bounded, ActiveInteraction, CharacterRole, ClientMsg,
-    InteractionEndReason, InteractionKind, NetAction, PlayerState, ProtoError, ServerMsg,
-    PROTOCOL_VERSION,
+    InteractionEndReason, InteractionKind, NetAction, ParkedBoat, PlayerState, ProtoError,
+    ServerMsg, WindowMask, BOAT_COUNT, PROTOCOL_VERSION,
 };
+use serde::Deserialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
     error::Error,
@@ -380,6 +381,19 @@ enum InteractionState {
     Active(ActiveInteraction),
 }
 
+#[derive(Deserialize)]
+struct TownLayout {
+    #[serde(default)]
+    windows: Vec<Window>,
+}
+
+#[derive(Deserialize)]
+struct Window {
+    x: f32,
+    y: f32,
+    w: f32,
+}
+
 struct RoomState {
     config: ServerConfig,
     next_client_id: u32,
@@ -387,11 +401,16 @@ struct RoomState {
     pending: BTreeMap<u64, PendingConnection>,
     clients: BTreeMap<u64, AuthenticatedClient>,
     open_doors: BTreeSet<u16>,
+    windows: Vec<Window>,
+    open_windows: WindowMask,
+    parked_boats: BTreeMap<u8, ParkedBoat>,
     interaction: InteractionState,
 }
 
 impl RoomState {
     fn new(config: ServerConfig) -> Self {
+        let town: TownLayout = serde_json::from_str(include_str!("../../../assets/town.json"))
+            .expect("invalid bundled town.json");
         Self {
             config,
             next_client_id: 1,
@@ -399,6 +418,9 @@ impl RoomState {
             pending: BTreeMap::new(),
             clients: BTreeMap::new(),
             open_doors: BTreeSet::new(),
+            windows: town.windows,
+            open_windows: WindowMask::default(),
+            parked_boats: BTreeMap::new(),
             interaction: InteractionState::Idle,
         }
     }
@@ -469,7 +491,22 @@ impl RoomState {
                 if !is_finite_pose(pos, feet, facing, speed, phase, horse_pos, horse_heading) {
                     return;
                 }
+                if let NetAction::Row(id) = action {
+                    if mounted
+                        || usize::from(id) >= BOAT_COUNT
+                        || self
+                            .clients
+                            .values()
+                            .any(|other| other.conn_id != conn_id && other.state.action == action)
+                    {
+                        // The first accepted pose claims the boat. The next snapshot
+                        // resolves simultaneous boarding on the other client.
+                        return;
+                    }
+                    self.parked_boats.remove(&id);
+                }
                 if let Some(client) = self.clients.get_mut(&conn_id) {
+                    let previous = parked_pose(&client.state);
                     client.state.pos = pos;
                     client.state.feet = feet;
                     client.state.facing = facing;
@@ -479,6 +516,10 @@ impl RoomState {
                     client.state.mounted = mounted;
                     client.state.horse_pos = horse_pos;
                     client.state.horse_heading = horse_heading;
+                    if let Some(boat) = previous.filter(|boat| action != NetAction::Row(boat.index))
+                    {
+                        self.park(boat);
+                    }
                 }
             }
             ClientMsg::DoorToggle { door_index } => {
@@ -489,6 +530,17 @@ impl RoomState {
                     true
                 };
                 self.broadcast(&ServerMsg::DoorState { door_index, open });
+            }
+            ClientMsg::WindowToggle { window_index } => {
+                let Some(window) = self.windows.get(usize::from(window_index)) else {
+                    return;
+                };
+                let player = &self.clients[&conn_id].state;
+                let distance = (player.pos[0] - window.x).hypot(player.pos[1] - window.y);
+                if player.action.boat().is_none() && distance <= 5.0 + window.w * 0.5 {
+                    let open = self.open_windows.toggle(window_index);
+                    self.broadcast(&ServerMsg::WindowState { window_index, open });
+                }
             }
             ClientMsg::InteractionRequest { seq, kind } => {
                 self.handle_interaction_request(conn_id, seq, kind);
@@ -572,6 +624,8 @@ impl RoomState {
             assigned_role,
             initial_pos,
             open_doors: self.open_doors.iter().copied().collect(),
+            open_windows: self.open_windows.clone(),
+            parked_boats: self.parked_boats.values().copied().collect(),
             players: self.sorted_players(),
             active_interaction: self.active_interaction_clone(),
         };
@@ -623,7 +677,12 @@ impl RoomState {
     }
 
     fn handle_role_switch(&mut self, conn_id: u64, target_role: CharacterRole) {
-        if !matches!(self.interaction, InteractionState::Idle) {
+        if !matches!(self.interaction, InteractionState::Idle)
+            || self
+                .clients
+                .values()
+                .any(|c| c.state.action.boat().is_some())
+        {
             return;
         }
         let target_taken = self
@@ -895,11 +954,19 @@ impl RoomState {
         }
     }
 
+    fn park(&mut self, boat: ParkedBoat) {
+        self.parked_boats.insert(boat.index, boat);
+        self.broadcast(&ServerMsg::BoatParked { boat });
+    }
+
     fn remove_connection(&mut self, conn_id: u64, log_disconnect: bool) {
         self.pending.remove(&conn_id);
         let Some(removed) = self.clients.remove(&conn_id) else {
             return;
         };
+        if let Some(boat) = parked_pose(&removed.state) {
+            self.park(boat);
+        }
         if log_disconnect {
             eprintln!(
                 "[auremont-server] client {} ({}, {}) disconnected",
@@ -1029,6 +1096,17 @@ fn tick_loop(config: ServerConfig, shutdown: Arc<AtomicBool>, event_rx: Receiver
     }
 }
 
+fn parked_pose(player: &PlayerState) -> Option<ParkedBoat> {
+    let NetAction::Row(index) = player.action else {
+        return None;
+    };
+    Some(ParkedBoat {
+        index,
+        pos: player.pos,
+        facing: player.facing,
+    })
+}
+
 fn spawn_pos_for(role: CharacterRole) -> [f32; 2] {
     match role {
         CharacterRole::Knight => KNIGHT_SPAWN_POS,
@@ -1089,4 +1167,69 @@ fn validate_interaction_pair(
         return Err(InteractionEndReason::OutOfRange);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_require_proximity_and_a_boat_has_one_rower_until_release() {
+        let mut room = RoomState::new(ServerConfig::default());
+        room.windows = vec![
+            Window {
+                x: 0.,
+                y: -60.,
+                w: 2.,
+            },
+            Window {
+                x: 10.,
+                y: -60.,
+                w: 2.,
+            },
+        ];
+        let mut receivers = Vec::new();
+        for conn_id in [1, 2] {
+            let (outbound_tx, rx) = mpsc::sync_channel(16);
+            receivers.push(rx);
+            room.handle_event(
+                ServerEvent::Connected {
+                    conn_id,
+                    peer_addr: "127.0.0.1:8000".parse().unwrap(),
+                    outbound_tx,
+                },
+                Instant::now(),
+            );
+            room.handle_hello(conn_id, PROTOCOL_VERSION, String::new(), None);
+        }
+        for window_index in [0, 1, u16::MAX] {
+            room.handle_message(1, ClientMsg::WindowToggle { window_index });
+        }
+        assert!(room.open_windows.is_open(0));
+        assert!(!room.open_windows.is_open(1));
+        assert!(!room.open_windows.is_open(usize::from(u16::MAX)));
+
+        let pose = |action| ClientMsg::PoseUpdate {
+            seq: 1,
+            pos: [72., -33.],
+            feet: -4.5,
+            facing: 0.42,
+            speed: 2.,
+            phase: 0.8,
+            action,
+            mounted: false,
+            horse_pos: [0., 0.],
+            horse_heading: 0.,
+        };
+        room.handle_message(1, pose(NetAction::Row(0)));
+        room.handle_message(2, pose(NetAction::Row(0)));
+        assert_eq!(room.clients[&1].state.action, NetAction::Row(0));
+        assert_eq!(room.clients[&2].state.action, NetAction::Idle);
+        room.handle_message(1, pose(NetAction::Swim));
+        assert_eq!(room.parked_boats[&0].pos, [72., -33.]);
+        room.handle_message(2, pose(NetAction::Row(0)));
+        assert!(room.parked_boats.is_empty());
+        room.remove_connection(2, false);
+        assert_eq!(room.parked_boats[&0].facing, 0.42);
+    }
 }

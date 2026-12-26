@@ -1,6 +1,7 @@
 """Fontaine des Lauriers. A surviving aqueduct, the spring vault and its pleasure grounds."""
 from atelier import *
 import atelier, garden
+import stairs
 
 _FOAM='#9adce1'
 _SPRAY='#50723b'
@@ -182,6 +183,13 @@ def _vault(rng):
         block(0,13.81,15,.61)
         box(0,7,8.65,15,14.5,.53,'stone')
         box(0,6.97,.006,14.43,13.94,.032,'paving')
+        # Twin stone flights flank the spring, joining above the rear basin.
+        for side in (-1,1):
+            stairs.flight(4.74*side,3.26,0,0,1.72,8.26,3.38,'stone')
+            stairs.rail((5.78*side,11.52,3.38),(5.78*side,13.47,3.38))
+            box(4.74*side,13.07,1.62,.66,.82,3.26,'stone')
+        stairs.gallery(0,12.5,3.38,11.6,1.96,'light')
+        stairs.rail((-3.88,11.52,3.38),(3.88,11.52,3.38))
         # A coffered barrel roof with gilded arch springers.
         for j in range(24):
             a,b=j*pi/24,(j+1)*pi/24

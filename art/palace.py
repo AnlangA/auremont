@@ -1,5 +1,6 @@
 """Auremont royal court. All local heights are measured above the upper terrace."""
 from atelier import *
+import stairs
 
 
 def shell(profile, n=24):
@@ -45,21 +46,25 @@ def spire(z, radius, h, material='slate', *, n=24, ribs=8, pennant=0):
 
 def lancet(x,y,z,w,h,lit=False):
     """Small cusped window for the upper levels, with a recessed blue pane."""
-    for dy, outset, mat in ((-.025,.14,'light'),(-.042,.04,'shade'),(-.06,0,'glass')):
+    def layer(dy, outset, mat):
         r = w*.5+outset
         b = z-outset*.6
         top = z+h+outset*1.2
         face([(x-r,y+dy,b),(x+r,y+dy,b),(x+r,y+dy,top-.72*r*2),
               (x+.62*r,y+dy,top-r*.6),(x,y+dy,top),
               (x-.62*r,y+dy,top-r*.6),(x-r,y+dy,top-.72*r*2)],mat)
-    for sign in (-1,1):
-        u = x+sign*w*.21
-        band = z+h-w*.76
-        face([(u-w*.15,y-.069,z+.07),(u+w*.15,y-.069,z+.07),
-              (u+w*.15,y-.069,band),(u,y-.069,band+w*.21),
-              (u-w*.15,y-.069,band)],'glow' if lit else '#335673')
-    box(x,y-.091,z+h*.47,.06,.05,h*.94,'light')
-    box(x,y-.091,z+h*.42,w,.055,.065,'gold' if lit else 'shade')
+    layer(-.025,.14,'light')
+    layer(-.042,.04,'shade')
+    with sash(x,y-.06,z,w,h,opening=h-.72*w):
+        layer(-.06,0,'glass')
+        for sign in (-1,1):
+            u = x+sign*w*.21
+            band = z+h-w*.76
+            face([(u-w*.15,y-.069,z+.07),(u+w*.15,y-.069,z+.07),
+                  (u+w*.15,y-.069,band),(u,y-.069,band+w*.21),
+                  (u-w*.15,y-.069,band)],'glow' if lit else '#335673')
+        box(x,y-.091,z+h*.47,.06,.05,h*.94,'light')
+        box(x,y-.091,z+h*.42,w,.055,.065,'gold' if lit else 'shade')
     box(x,y-.05,z-.082,w+.38,.32,.15,'light')
 
 
@@ -201,6 +206,22 @@ def wall(x,y,w,d,h):
     block(x,y,w,d)
 
 
+def _royal_stair(side):
+    """Turn through the side wall onto the wing, then return into the keep."""
+    stairs.flight(5.55*side,23.32,.03,0,1.6,7.36,5.85,'marble')
+    stairs.gallery(5.55*side,31.33,5.88,1.6,1.3,'marble')
+    stairs.rail((4.75*side,30.68,5.88),(4.75*side,31.98,5.88))
+    stairs.rail((4.75*side,31.98,5.88),(6.35*side,31.98,5.88))
+    stairs.flight(6.35*side,31.33,5.88,-side*pi/2,1.3,2.05,1.3,'marble')
+    stairs.flight(10.85*side,27.5,7.18,side*pi/2,1.6,5.55,4,'marble')
+    for y in (26.6,28.4):
+        stairs.rail((5.3*side,y,11.18),(7.6*side,y,11.18))
+    for x in (4.91,6.19):
+        cyl(x*side,31.72,2.88,.161,5.76,'stone',8)
+        cyl(x*side,31.72,5.55,.17,.37,'gold',8,.284)
+        block(x*side,31.72,.33,.33)
+
+
 def structure():
     # Single continuous interior. The cross passages align with both wings.
     group('Crown Court - Great Hall')
@@ -208,20 +229,36 @@ def structure():
     portal(0,19,0,3.8,5.5,.8,'stone',16.8,11)
     door('Palace','Grand Palace',0,19,0,3.8,5.5,True)
     wall(0,36,16.8,.8,11)
-    box(0,27.5,11.09,16.8,17.8,.18,'stone')
-    box(0,27.5,15.58,16.8,17.8,8.82,'stone')
+    # The upper rooms are hollow, with stair slots aligned to the side soffits.
+    stairs.gallery(0,27.5,19.99,16.8,17.8,'stone')
+    for y in (19,36):
+        box(0,y,15.51,16.8,.8,8.66,'stone')
+    lights.append((0,27.5,4.5+16.75,2250))
+    box(0,27.5,11.193,5.1,13.4,.023,'red')
     for side in (-1,1):
+        stairs.slab(4.2*side,27.5,11.18,8.4,17.8,6.85*side,27.5,3.1,1.8,'marble',.18)
+        box(2.38*side,27.5,11.21,.053,13.4,.014,'gold')
         with frame(side*8,27.5,0,side*pi/2):
-            portal(0,0,0,4.8,6.2,.8,'stone',17,11)
+            portal(0,0,0,4.8,6.2,.8,'stone',17,6.36)
             for v in (-1,1):
                 trim(0,.413*v,0,4.8,6.2,.18,.24,'light')
                 trim(0,.442*v,0,5.4,6.5,.16,.09,'gold')
+        # Two offset passages leave solid stone above the ground-floor arch.
+        for a,b,low,high in ((19,19.4,6.36,11),(35.6,36,6.36,11),
+                             (19.4,26.6,6.36,19.84),(28.4,30.6,6.36,19.84),
+                             (32.06,35.6,6.36,19.84),(26.6,28.4,6.36,8.72),
+                             (26.6,28.4,12.1,19.84),(30.6,32.06,9.78,19.84)):
+            box(8*side,(a+b)/2,(low+high)/2,.8,b-a,high-low,'stone')
         box(14.49*side,27.5,-.05,12.19,11.8,.16,'floor')
         box(14.7*side,27.5,7.09,12.58,11.8,.18,'timber')
         for pos in (22,33):
             wall(14.7*side,pos,12.6,.8,7)
+            box(14.7*side,pos,9.505,12.6,.8,4.65,'stone')
         wall(21*side,27.5,.8,10.2,7)
-        box(14.7*side,27.5,9.58,12.6,11.8,4.8,'stone')
+        box(21*side,27.5,9.505,.8,10.2,4.65,'stone')
+        stairs.gallery(14.7*side,27.5,11.98,12.6,11.8,'stone')
+        lights.append((14.5*side,27.5,4.5+10.36,1100))
+        _royal_stair(side)
     trim(0,19.4,0,3.8,5.5,.26,.32,'light')
     trim(0,19.41,0,4.46,5.83,.14,.1,'gold')
 
@@ -229,24 +266,26 @@ def structure():
 def rose_window(x,y,z,r):
     """A wheel of blue and ruby glass within concentric stone rings."""
     with frame(x,y,z):
-        for k,(size,mat) in enumerate([(1.13,'shade'),(1.08,'light'),(1.0,'gold'),(.965,'navy')]):
+        for k,(size,mat) in enumerate([(1.13,'shade'),(1.08,'light'),(1.0,'gold')]):
             beam((0,.06-k*.05,0),(0,-.04-k*.05,0),r*size,mat,32)
-        for j in range(12):
-            a = tau*j/12
-            for width,u,v,depth,mat in [
-                    (.187,.115,.914,-.205,'light'),(.151,.157,.877,-.228,'copper'),
-                    (.115,.230,.807,-.249,'#4786ac' if j%2 else '#8a3045')]:
-                face([(r*(b*cos(a)+h*sin(a)),depth,r*(h*cos(a)-b*sin(a)))
-                      for b,h in [(0,u),(width*.76,.35),(width,.67),(width*.65,v-.06),
-                                  (0,v),(-width*.65,v-.06),(-width,.67),(-width*.76,.35)]],mat)
-            beam((r*.59*sin(a),-.25,r*.59*cos(a)),(r*.59*sin(a),-.28,r*.59*cos(a)),
-                  r*.051,'gold',8)
-        beam((0,-.15,0),(0,-.32,0),r*.26,'gold',16)
-        beam((0,-.25,0),(0,-.34,0),r*.213,'glass',16)
-        for i in range(4):
-            a=i*pi/2
-            face([(r*(b*cos(a)+h*sin(a)),-.353,r*(h*cos(a)-b*sin(a)))
-                  for b,h in [(0,0),(.048,.082),(0,.185),(-.048,.082)]],'gold')
+        with sash(0,-.19,-.965*r,1.93*r,1.93*r,round_pane=True):
+            beam((0,-.09,0),(0,-.19,0),.965*r,'navy',32)
+            for j in range(12):
+                a = tau*j/12
+                for width,u,v,depth,mat in [
+                        (.187,.115,.914,-.205,'light'),(.151,.157,.877,-.228,'copper'),
+                        (.115,.230,.807,-.249,'#4786ac' if j%2 else '#8a3045')]:
+                    face([(r*(b*cos(a)+h*sin(a)),depth,r*(h*cos(a)-b*sin(a)))
+                          for b,h in [(0,u),(width*.76,.35),(width,.67),(width*.65,v-.06),
+                                      (0,v),(-width*.65,v-.06),(-width,.67),(-width*.76,.35)]],mat)
+                beam((r*.59*sin(a),-.25,r*.59*cos(a)),(r*.59*sin(a),-.28,r*.59*cos(a)),
+                      r*.051,'gold',8)
+            beam((0,-.15,0),(0,-.32,0),r*.26,'gold',16)
+            beam((0,-.25,0),(0,-.34,0),r*.213,'glass',16)
+            for i in range(4):
+                a=i*pi/2
+                face([(r*(b*cos(a)+h*sin(a)),-.353,r*(h*cos(a)-b*sin(a)))
+                      for b,h in [(0,0),(.048,.082),(0,.185),(-.048,.082)]],'gold')
 
 
 def balcony(y,z,w):
@@ -267,6 +306,15 @@ def balcony(y,z,w):
             if i%6:
                 x = (i-12)*(w-.43)/24
                 cyl(x,-1.3,.5,.098,.74,'light',6,top=.059)
+
+
+def court_lancet(x,y,z,w,h):
+    """A single inward-opening stained light, framed on both sides of the wall."""
+    from throne import lancet as interior_lancet
+    trim(x,y-.05,z,w,h,.19,.122,'light')
+    box(x,y-.062,z-.056,w+.31,.24,.11,'shade')
+    with frame(x,y+.86,0,pi):
+        interior_lancet(0,z,w,h)
 
 
 def entry():
@@ -306,7 +354,7 @@ def entry():
             banner(x,-.85,18.53,1.16,5.05)
         balcony(-.08,6.79,8.57)
         for x in (-2.21,0,2.21):
-            window(x,-.05,7.23,1.72,3.94)
+            court_lancet(x,0,7.23,1.72,3.6)
             trim(x,-.19,7.12,2.08,4.27,.31,.07,'shade')
         for x in (-3.35,-1.105,1.105,3.35):
             cyl(x,-.35,8.59,.17,3.55,'light',10)
@@ -341,9 +389,13 @@ def wing(side):
                                       (11.39,.34,.49,'light'),(11.1,.22,.22,'shade')):
                         box(0,-.03,z,12.58,t,h,mat)
                     for x in (-3.46,-1.17,1.17,3.46):
-                        window(x,0,1.31,1.17,3.27)
-                        window(x,0,6.71,1.35,3.27)
-                        trim(x,-.07,6.71,1.75,3.47,.21,.107,'shade')
+                        if side < 0:
+                            # The library lights clear the tall shelves.
+                            court_lancet(x,0,3.89,1.17,1.88)
+                        else:
+                            court_lancet(x,0,1.72,1.61,4.03)
+                        window(x,0,7.54,1.35,3.27)
+                        trim(x,-.07,7.54,1.75,3.47,.21,.107,'shade')
                     for x in (-4.6,-2.3,0,2.3,4.6):
                         box(x,-.1,5.49,.39,.52,10.98,'light')
                         box(x,-.2,10.96,.68,.73,.36,'light')
@@ -353,9 +405,13 @@ def wing(side):
                     for x in (-2.66,0,2.66):
                         dormer(x,-.01,12.18,.98)
         with frame(side*6.7,0,0,pi*side/2):
-            for z in (1.3,6.8):
-                for x in (-1.31,1.31):
-                    window(x,0,z,1.31,3.79)
+            if side < 0:
+                for i in (-1,0,1):
+                    court_lancet(i*1.25,0,1.27,.96,4.48-.54*abs(i))
+            for x in (-1.31,1.31):
+                if side > 0:
+                    window(x,0,1.3,1.31,3.79)
+                window(x,0,7.42,1.31,3.6)
             banner(0,-.09,10.01,1.09,4.49)
             box(0,-.03,5.92,9.83,.3,.25,'light')
             dormer(0,.49,12.45)
@@ -388,7 +444,9 @@ def upper_keep():
                         if i==2:
                             for x in (-4.21,-2.09,0,2.09,4.21):
                                 window(x,0,1.12,1.25,4.04)
-                                window(x,0,7.66,1.33,4.11)
+                                # The centre of this bay holds the throne's rose.
+                                if abs(x)>3:
+                                    window(x,0,7.66,1.33,3.15)
                             balcony(-.09,7.09,10.41)
                             for x in (-3.13,3.13):
                                 banner(x,-.2,12.79,1.36,4.25)
@@ -428,3 +486,13 @@ def build():
             tower(21*s,22,3.04,13.6,8.14,roof='blue',flag_size=1.08)
             tower(21*s,33,3.01,16.59 if s==-1 else 18.49,10.02,high=True)
         throne.build()
+        group('Crown Court - Upper chambers')
+        with frame(0,27.5):
+            throne.chandelier(16.42,19.84,1.48,16)
+            for side in (-1,1):
+                with frame(14.5*side,0):
+                    throne.chandelier(10.31,11.83,.82,8)
+                    with frame(0,0,7.18):
+                        throne.table(2.68,1.23,.89)
+                        for x in (-.98,.98):
+                            throne.taper(x,0,.89)

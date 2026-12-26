@@ -1,6 +1,7 @@
 """Château des Vendanges. A working press hall, tasting room and double cordon vines."""
 from atelier import *
 import atelier
+import stairs
 from garden import _spray
 
 
@@ -26,7 +27,7 @@ def _chateau():
                 for z in (1.06,5.18):
                     window(x,-.01,z,1.64,2.63)
                 with frame(x,.59,0,pi):
-                    _inside_light()
+                    _inside_light(1.06,1.64,2.63)
         for z,h,m in ((.38,.76,'rock'),(.78,.14,'shade')):
             box(sign*5.96,-2.27,z,8.04,.32,h,m)
         for x in (2.35,5.17,8.05):
@@ -51,12 +52,12 @@ def _chateau():
         for x in range(-8,9,4):
             window(x,0,1.05,1.8,2.8)
             window(x,0,5.14,1.8,2.8)
+            with frame(x,.59,0,pi):
+                _inside_light(1.05,1.8,2.8)
         box(0,0,.32,19.88,.23,.66,'shade')
-    for x in (-7.58,-3.8,0,3.8,7.58):
-        with frame(x,11.69):
-            _inside_light()
-    for z,h,step,m in [(4.54,.22,.5,'shade'),(4.76,.21,.35,'light'),(8.26,.13,.56,'light'),
-                       (8.4,.21,.39,'shade'),(8.62,.26,.76,'light')]:
+    for z,h,step,m in [(4.54,.22,.5,'shade'),(4.76,.21,.35,'light')]:
+        stairs.slab(0,5,z+h/2,19.8+step,14.56+step,1.56,5.75,1.74,4.9,m,h)
+    for z,h,step,m in [(8.26,.13,.56,'light'),(8.4,.21,.39,'shade'),(8.62,.26,.76,'light')]:
         box(0,5,z,19.8+step,14.56+step,h,m)
     # Forged rail with brass lozenges.
     box(0,-2.84,4.62,5.61,1.52,.26,'light')
@@ -80,14 +81,9 @@ def _chateau():
     _roof()
 
 
-def _inside_light():
-    arch(0,-.025,1.09,1.61,2.69,.071,'#9cb4b3')
-    trim(0,-.065,1.09,1.61,2.69,.155,.17,'shade')
-    box(0,-.079,2.42,.087,.105,2.66,'oak')
-    box(0,-.075,2.93,1.66,.109,.086,'oak')
-    box(0,-.079,1.05,2.05,.34,.14,'pine')
-    for j in (-1,1):
-        box(j*.35,-.08,2.4,.045,.091,2.43,'iron')
+def _inside_light(z,w,h):
+    trim(0,-.04,z,w,h,.155,.17,'shade')
+    box(0,-.079,z-.07,w+.44,.34,.14,'pine')
 
 
 def _turret(x,y):
@@ -196,10 +192,26 @@ def _bottle(x,y,z,colour):
 def _room():
     group('District • Vendanges tasting room')
     box(0,5,.038,3.5,12.8,.018,'red')
-    box(0,5,4.987,18.75,13.54,.21,'plaster')
+    # A stair in the centre aisle leads to the tasting salon above the presses.
+    top = 5.092
+    stairs.slab(0,5,top,18.75,13.54,1.56,5.75,1.74,4.9,'floor',.21)
+    stairs.flight(1.56,.43,.047,0,1.62,7.77,top-.047)
+    for x in (.69,2.43):
+        stairs.rail((x,3.3,top),(x,8.2,top))
+    stairs.rail((.69,3.3,top),(2.43,3.3,top))
+    for x in (-7,-5,-3):
+        _cask(x,10.62,top+.64)
+    box(-4,5,top+.012,3.5,7,.024,'red')
+    for x in (-5.57,-2.43):
+        box(x,5,top+.03,.06,6.84,.012,'gold')
+    lights.append((*atelier._world(-1,5,7.7),700))
     for x in (-1.6,1.6):box(x,5,.052,.052,12.8,.012,'gold')
     for y in (-.64,2.98,6.6,10.22):
-        box(0,y,4.691,18.88,.39,.51,'timber')
+        if y == 6.6:
+            for lo,hi in ((-9.44,.69),(2.43,9.44)):
+                box((lo+hi)/2,y,4.691,hi-lo,.39,.51,'timber')
+        else:
+            box(0,y,4.691,18.88,.39,.51,'timber')
         for s in (-1,1):
             box(s*9.16,y,2.32,.37,.37,4.67,'timber')
             block(s*9.16,y,.37,.37)

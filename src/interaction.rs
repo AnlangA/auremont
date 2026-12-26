@@ -10,7 +10,7 @@ use crate::{
         play_logical_anim_with_speed, AttachSocket, CharacterActor, CharacterCatalog,
         CharacterProp, Characters, LogicalAnim, Mounts,
     },
-    motion::{point, Action, Lake},
+    motion::{point, Action, Lake, Motion, World as WalkWorld},
     surface::Surface,
     walk::Town,
     View, PLAN,
@@ -19,7 +19,7 @@ use auremont_proto::{CharacterRole, InteractionEndReason, InteractionKind, NetAc
 use bevy::prelude::*;
 use std::f32::consts::{PI, TAU};
 
-pub const WATER_LEVEL: f32 = -4.5;
+pub const WATER_LEVEL: f32 = crate::motion::WATER;
 pub const LOCAL_INTERACT_MAX_DIST: f32 = 3.8;
 pub const NET_INTERACT_MAX_DIST: f32 = 4.2;
 pub const INTERACT_CANCEL_DIST: f32 = 5.0;
@@ -99,6 +99,7 @@ pub struct ActorControllerState {
     pub phase: f32,
     pub action: Action,
     pub mounted: bool,
+    pub boat: Option<usize>,
     pub horse_pos: Vec2,
     pub horse_heading: f32,
 }
@@ -119,6 +120,7 @@ impl ActorControllerState {
             phase: 0.0,
             action: Action::Idle,
             mounted: false,
+            boat: None,
             horse_pos: default_horse_pos_for(role),
             horse_heading: 0.0,
         }
@@ -126,11 +128,16 @@ impl ActorControllerState {
 
     #[must_use]
     pub const fn is_grounded(&self) -> bool {
-        matches!(self.action, Action::Idle | Action::Walk | Action::Run) && !self.mounted
+        matches!(self.action, Action::Idle | Action::Walk | Action::Run)
+            && !self.mounted
+            && self.boat.is_none()
     }
 
     #[must_use]
     pub const fn to_net_action(&self) -> NetAction {
+        if let Some(id) = self.boat {
+            return NetAction::Row(id as u8);
+        }
         if self.mounted {
             return NetAction::Mount;
         }
@@ -150,7 +157,7 @@ impl ActorControllerState {
     #[must_use]
     pub const fn from_net_action(action: NetAction) -> Action {
         match action {
-            NetAction::Idle | NetAction::Mount => Action::Idle,
+            NetAction::Idle | NetAction::Mount | NetAction::Row(_) => Action::Idle,
             NetAction::Walk => Action::Walk,
             NetAction::Run => Action::Run,
             NetAction::Jump => Action::Jump,
@@ -339,6 +346,14 @@ impl InteractionState {
 
     /// Switches controlled character in single-player or requests role swap online.
     pub fn switch_role(&mut self, view: &mut View, town: &Town) {
+        if view.boats.active.is_some() || self.actors.iter().any(|actor| actor.boat.is_some()) {
+            self.set_toast(
+                "请先靠岸下船再切换角色",
+                "Go ashore before switching roles",
+                1.8,
+            );
+            return;
+        }
         if self.online_mode {
             let target_role = self.local_role.other();
             self.outbound_cmds
@@ -402,6 +417,7 @@ impl InteractionState {
             phase: view.motion.phase,
             action: dismounted_action,
             mounted: false,
+            boat: None,
             horse_pos: prev_horse_pos,
             horse_heading: prev_horse_heading,
         };
@@ -453,7 +469,26 @@ impl InteractionState {
 pub const fn interaction_pair_spacing(kind: InteractionKind) -> f32 {
     match kind {
         InteractionKind::Dance => 1.35,
+        InteractionKind::HighFive => 0.76,
+        InteractionKind::Cheer => 1.55,
         InteractionKind::Greet | InteractionKind::Gift | InteractionKind::Protect => 1.45,
+    }
+}
+
+#[must_use]
+pub fn interaction_kind_label(kind: InteractionKind, cn: bool) -> &'static str {
+    let (zh, en) = match kind {
+        InteractionKind::Greet => ("问候", "Greet"),
+        InteractionKind::Gift => ("赠礼", "Gift"),
+        InteractionKind::Dance => ("共舞", "Dance"),
+        InteractionKind::Protect => ("守护", "Protect"),
+        InteractionKind::HighFive => ("击掌", "High five"),
+        InteractionKind::Cheer => ("欢呼", "Cheer"),
+    };
+    if cn {
+        zh
+    } else {
+        en
     }
 }
 
@@ -475,6 +510,8 @@ pub fn interaction_logical_anim(
         }
         InteractionKind::Dance => LogicalAnim::Dance,
         InteractionKind::Protect => LogicalAnim::Protect,
+        InteractionKind::HighFive => LogicalAnim::HighFive,
+        InteractionKind::Cheer => LogicalAnim::Cheer,
     }
 }
 
@@ -555,7 +592,7 @@ fn setup_vfx_assets(
     let (Some(mut meshes), Some(mut materials)) = (meshes, materials) else {
         return;
     };
-    let mesh = meshes.add(Sphere::new(0.055));
+    let mesh = meshes.add(Sphere::new(0.022).mesh().ico(1).unwrap());
     let pink_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(1.0, 0.58, 0.76),
         emissive: LinearRgba::new(2.2, 0.65, 1.1, 1.0),
@@ -616,6 +653,7 @@ fn handle_interaction_inputs(
         phase: view.motion.phase,
         action: view.motion.action,
         mounted: view.mounted,
+        boat: view.boats.active,
         horse_pos,
         horse_heading,
     };
@@ -634,13 +672,13 @@ fn handle_interaction_inputs(
 
     if keys.just_pressed(KeyCode::KeyU) {
         state.selected_kind = state.selected_kind.next();
-        let (zh, en) = match state.selected_kind {
-            InteractionKind::Greet => ("动作切换：问候", "Action: Greet"),
-            InteractionKind::Gift => ("动作切换：赠礼", "Action: Gift"),
-            InteractionKind::Dance => ("动作切换：共舞", "Action: Dance"),
-            InteractionKind::Protect => ("动作切换：守护", "Action: Protect"),
-        };
-        state.set_toast(zh, en, 1.6);
+        let zh = interaction_kind_label(state.selected_kind, true);
+        let en = interaction_kind_label(state.selected_kind, false);
+        state.set_toast(
+            format!("已选择{zh} · 按 I 互动"),
+            format!("{en} · Press I to interact"),
+            1.6,
+        );
     }
 
     if keys.just_pressed(KeyCode::KeyI) {
@@ -664,11 +702,26 @@ fn handle_interaction_inputs(
                 }
                 InteractionRejectReason::Busy => {}
             }
+        } else {
+            view.auto_walk = false;
         }
     }
 }
 
-/// Advances companion movement for one step using `Town::slide`, `Surface`, and `Lake`.
+/// Use the player's stair and floor collision path. A companion pauses at an
+/// unsupported edge instead of falling out of an interaction or through a deck.
+fn companion_step(actor: &mut ActorControllerState, delta: Vec2, world: &WalkWorld) {
+    let mut pos = actor.pos;
+    let mut motion = Motion::at(pos, actor.facing);
+    motion.feet = actor.feet;
+    motion.walk(&mut pos, delta, 1.0, world);
+    if motion.action != Action::Fall {
+        actor.pos = pos;
+        actor.feet = motion.feet;
+    }
+}
+
+/// Advances companion movement along the same surfaces as the local player.
 pub fn step_companion_follow(
     companion: &mut ActorControllerState,
     player: &ActorControllerState,
@@ -687,44 +740,59 @@ pub fn step_companion_follow(
         dir
     };
 
-    let dist_to_player = companion.pos.distance(player.pos);
-    if dist_to_player > COMPANION_CATCHUP_DIST {
-        let target = town.slide(player.pos, -dir * 2.0);
-        companion.pos = target;
-        companion.feet = resolve_actor_height(target, player.feet, surface, lake);
-        companion.facing = player.facing;
+    if player.boat.is_some() || player.action == Action::Swim {
         companion.speed = 0.0;
-        companion.action = if lake.contains(target) && crate::ground(target) < WATER_LEVEL {
-            Action::Swim
-        } else {
-            Action::Idle
-        };
+        if companion.action != Action::Swim {
+            companion.action = Action::Idle;
+        }
+        return;
+    }
+    let world = WalkWorld {
+        town,
+        surface,
+        lake,
+    };
+    let dist_to_player = companion.pos.distance(player.pos);
+    // The follow slot may be directly below a landing. Once both heroes
+    // leave the stairs, recover on the player's floor with a supported step.
+    let single_file = town.stair_height(player.pos, player.feet).is_some()
+        || town.stair_height(companion.pos, companion.feet).is_some();
+    let separate_floors =
+        !single_file && (companion.feet - player.feet).abs() > INTERACT_MAX_HEIGHT_DIFF;
+    if (dist_to_player > COMPANION_CATCHUP_DIST || separate_floors)
+        && (player.is_grounded() || player.mounted)
+    {
+        for offset in [-dir * 2., dir.perp(), -dir.perp(), dir, -dir * 0.8] {
+            let mut probe = *companion;
+            probe.pos = player.pos;
+            probe.feet = player.feet;
+            probe.facing = player.facing;
+            probe.speed = 0.;
+            probe.action = Action::Idle;
+            companion_step(&mut probe, offset, &world);
+            if probe.pos.distance(player.pos) > 0.6 && (probe.feet - player.feet).abs() < 0.4 {
+                *companion = probe;
+                break;
+            }
+        }
         return;
     }
 
-    let slot = player.pos - dir * 1.9 + dir.perp() * 0.85;
+    let (slot, stopping_distance) = if single_file {
+        (player.pos, 0.8)
+    } else {
+        (player.pos - dir * 1.9 + dir.perp() * 0.85, 1.35)
+    };
     let to_slot = slot - companion.pos;
     let dist_to_slot = to_slot.length();
 
-    if dist_to_slot > 1.35 {
+    if dist_to_slot > stopping_distance {
         let move_dir = to_slot / dist_to_slot;
         let run = dist_to_player > 5.0;
-        let move_speed =
-            if lake.contains(companion.pos) && crate::ground(companion.pos) < WATER_LEVEL {
-                if run {
-                    4.2
-                } else {
-                    2.4
-                }
-            } else if run {
-                5.95
-            } else {
-                1.85
-            };
+        let move_speed = if run { 5.95 } else { 1.85 };
         let prev = companion.pos;
         let step = move_dir * (move_speed * dt).min(dist_to_slot);
-        companion.pos = town.slide(companion.pos, step);
-        companion.feet = resolve_actor_height(companion.pos, companion.feet, surface, lake);
+        companion_step(companion, step, &world);
         let moved = companion.pos.distance(prev);
         companion.speed = moved / dt;
         let target_yaw = move_dir.x.atan2(move_dir.y);
@@ -733,10 +801,7 @@ pub fn step_companion_follow(
             .atan2((target_yaw - companion.facing).cos());
         companion.facing += diff * (1.0 - (-dt * 10.0).exp());
 
-        if lake.contains(companion.pos) && crate::ground(companion.pos) < WATER_LEVEL {
-            companion.action = Action::Swim;
-            companion.feet = WATER_LEVEL - 1.4;
-        } else if companion.speed > 4.2 {
+        if companion.speed > 4.2 {
             companion.action = Action::Run;
         } else if companion.speed > 0.15 {
             companion.action = Action::Walk;
@@ -750,14 +815,7 @@ pub fn step_companion_follow(
         companion.phase = (companion.phase + dt * (companion.speed / stride_m).max(0.25)).fract();
     } else {
         companion.speed = 0.0;
-        companion.action =
-            if lake.contains(companion.pos) && crate::ground(companion.pos) < WATER_LEVEL {
-                companion.feet = WATER_LEVEL - 1.4;
-                Action::Swim
-            } else {
-                companion.feet = resolve_actor_height(companion.pos, companion.feet, surface, lake);
-                Action::Idle
-            };
+        companion.action = Action::Idle;
         if dist_to_player < 3.5 {
             let look = (player.pos - companion.pos).normalize_or_zero();
             if look.length_squared() > 0.01 {
@@ -769,21 +827,6 @@ pub fn step_companion_follow(
             }
         }
     }
-}
-
-fn resolve_actor_height(pos: Vec2, current_feet: f32, surface: &Surface, lake: &Lake) -> f32 {
-    if lake.contains(pos) && crate::ground(pos) < WATER_LEVEL {
-        return WATER_LEVEL - 1.4;
-    }
-    let base = crate::ground(pos);
-    if surface.ready {
-        if let Some(hit) = surface.cast(point(pos, current_feet + 0.85), Vec3::NEG_Y, 1.8) {
-            if hit.normal.y > 0.42 && hit.point.y > WATER_LEVEL {
-                return hit.point.y;
-            }
-        }
-    }
-    base
 }
 
 fn update_companion_ai(
@@ -803,20 +846,28 @@ fn update_companion_ai(
     ) {
         return;
     }
+    let comp_role = state.local_role.other();
+    // Returning to solo play also releases a previously networked rower.
+    state.actor_mut(comp_role).boat = None;
     if state.companion_mode == CompanionMode::Stay {
-        let comp_role = state.local_role.other();
         let comp = state.actor_mut(comp_role);
         comp.speed = 0.0;
-        comp.action = Action::Idle;
+        if comp.action != Action::Swim {
+            comp.action = Action::Idle;
+        }
         return;
     }
 
     let dt = time.delta_secs().clamp(0.0, 0.068);
     let player_state = *state.actor(state.local_role);
-    let comp_role = state.local_role.other();
-    let mut comp_state = *state.actor(comp_role);
-    step_companion_follow(&mut comp_state, &player_state, &town, &surface, &lake, dt);
-    *state.actor_mut(comp_role) = comp_state;
+    step_companion_follow(
+        state.actor_mut(comp_role),
+        &player_state,
+        &town,
+        &surface,
+        &lake,
+        dt,
+    );
 }
 
 pub(crate) fn step_interaction_state_machine(
@@ -827,6 +878,8 @@ pub(crate) fn step_interaction_state_machine(
     vfx_assets: Option<Res<InteractionVfxAssets>>,
     mix: Option<Res<crate::audio::Mix>>,
     town: Res<Town>,
+    surface: Res<Surface>,
+    lake: Res<Lake>,
     mut state: ResMut<InteractionState>,
 ) {
     let dt = time.delta_secs().clamp(0.0, 0.068);
@@ -889,7 +942,7 @@ pub(crate) fn step_interaction_state_machine(
             let target_role = initiator.other();
             let init_state = *state.actor(initiator);
             let mut targ_state = *state.actor(target_role);
-            if !init_state.is_grounded() || sep > INTERACT_CANCEL_DIST {
+            if can_interact(&init_state, &targ_state, INTERACT_CANCEL_DIST).is_err() {
                 state.phase = InteractionPhase::Idle;
                 clear_prop = true;
             } else {
@@ -900,15 +953,25 @@ pub(crate) fn step_interaction_state_machine(
                 } else {
                     dir_from_init
                 };
-                let target_pos = town.slide(init_state.pos, dir_from_init * desired_dist);
+                let target_pos = init_state.pos + dir_from_init * desired_dist;
                 let to_target = target_pos - targ_state.pos;
                 let dist = to_target.length();
-                if dist > 0.12 && elapsed + dt < APPROACH_MAX_SECS {
-                    let step = to_target.normalize_or_zero() * (2.0 * dt).min(dist);
-                    targ_state.pos = town.slide(targ_state.pos, step);
-                    targ_state.feet = crate::ground(targ_state.pos);
+                let contact = kind == InteractionKind::HighFive;
+                let tolerance = if contact { 0.005 } else { 0.12 };
+                if dist > tolerance && elapsed < APPROACH_MAX_SECS {
+                    let speed = if contact { 3.0 } else { 2.0 };
+                    let step = to_target.normalize_or_zero() * (speed * dt).min(dist);
+                    companion_step(
+                        &mut targ_state,
+                        step,
+                        &WalkWorld {
+                            town: &town,
+                            surface: &surface,
+                            lake: &lake,
+                        },
+                    );
                     targ_state.action = Action::Walk;
-                    targ_state.speed = 2.0;
+                    targ_state.speed = speed;
                     let face_init = (init_state.pos - targ_state.pos).normalize_or_zero();
                     if face_init.length_squared() > 0.01 {
                         targ_state.facing = face_init.x.atan2(face_init.y);
@@ -920,6 +983,12 @@ pub(crate) fn step_interaction_state_machine(
                         kind,
                         elapsed: elapsed + dt,
                     };
+                } else if contact
+                    && ((sep - desired_dist).abs() > 0.025
+                        || (init_state.feet - targ_state.feet).abs() > 0.08)
+                {
+                    state.phase = InteractionPhase::Idle;
+                    state.set_toast("请在平坦空地上击掌", "High five on level, open ground", 1.8);
                 } else {
                     // Align facing before activating.
                     let face_targ = (targ_state.pos - init_state.pos).normalize_or_zero();
@@ -941,10 +1010,12 @@ pub(crate) fn step_interaction_state_machine(
                     if kind == InteractionKind::Gift {
                         spawn_prop_for = Some(initiator);
                     }
-                    let mid = (init_state.pos + targ_state.pos) * 0.5;
-                    let mid_y = (init_state.feet + targ_state.feet) * 0.5 + 1.15;
-                    spawn_vfx_burst = Some((Vec3::new(mid.x, mid_y, -mid.y), kind));
-                    play_chime = true;
+                    if !contact {
+                        let mid = (init_state.pos + targ_state.pos) * 0.5;
+                        let mid_y = (init_state.feet + targ_state.feet) * 0.5 + 1.15;
+                        spawn_vfx_burst = Some((Vec3::new(mid.x, mid_y, -mid.y), kind));
+                        play_chime = true;
+                    }
                 }
             }
         }
@@ -959,8 +1030,11 @@ pub(crate) fn step_interaction_state_machine(
         } => {
             let a = *state.actor(initiator);
             let b = *state.actor(target);
+            let missed_contact = kind == InteractionKind::HighFive
+                && ((sep - interaction_pair_spacing(kind)).abs() > 0.1
+                    || (a.feet - b.feet).abs() > 0.08);
             if !state.gallery_override
-                && (!a.is_grounded() || !b.is_grounded() || sep > INTERACT_CANCEL_DIST)
+                && (can_interact(&a, &b, INTERACT_CANCEL_DIST).is_err() || missed_contact)
             {
                 state.cancel_local(InteractionEndReason::OutOfRange);
                 clear_prop = true;
@@ -992,7 +1066,17 @@ pub(crate) fn step_interaction_state_machine(
                 }
 
                 state.vfx_accum += dt;
-                if state.vfx_accum >= 0.35 {
+                if kind == InteractionKind::HighFive {
+                    // The knight raises the right palm, the princess the left.
+                    let contact_time = duration * 0.5;
+                    if elapsed < contact_time && next_elapsed >= contact_time {
+                        let dir = (princess.pos - knight.pos).normalize_or_zero();
+                        let palms = (a.pos + b.pos) * 0.5 - dir.perp() * 0.16;
+                        spawn_vfx_burst =
+                            Some((point(palms, (a.feet + b.feet) * 0.5 + 1.48), kind));
+                        play_chime = true;
+                    }
+                } else if state.vfx_accum >= 0.35 {
                     state.vfx_accum = 0.0;
                     let mid = (a.pos + b.pos) * 0.5;
                     let mid_y = (a.feet + b.feet) * 0.5 + 1.15;
@@ -1039,12 +1123,17 @@ pub(crate) fn step_interaction_state_machine(
 
     if let (Some((center, kind)), Some(assets)) = (spawn_vfx_burst, vfx_assets.as_ref()) {
         let count = match kind {
-            InteractionKind::Dance | InteractionKind::Gift => 10,
+            InteractionKind::Dance | InteractionKind::Gift | InteractionKind::Cheer => 10,
+            InteractionKind::HighFive => 12,
             InteractionKind::Greet | InteractionKind::Protect => 8,
         };
         for i in 0..count {
             let angle = (i as f32 / count as f32) * TAU + state.vfx_accum * 2.1;
-            let radius = 0.32 + (i % 3) as f32 * 0.14;
+            let radius = if kind == InteractionKind::HighFive {
+                0.055
+            } else {
+                0.32 + (i % 3) as f32 * 0.14
+            };
             let pos = center
                 + Vec3::new(
                     angle.cos() * radius,
@@ -1060,7 +1149,9 @@ pub(crate) fn step_interaction_state_machine(
                     }
                 }
                 InteractionKind::Greet => assets.pink_mat.clone(),
-                InteractionKind::Protect => assets.gold_mat.clone(),
+                InteractionKind::Protect | InteractionKind::HighFive | InteractionKind::Cheer => {
+                    assets.gold_mat.clone()
+                }
             };
             commands.spawn((
                 InteractionParticle {
@@ -1096,7 +1187,6 @@ pub(crate) fn step_interaction_state_machine(
 }
 
 fn sync_character_actors(
-    time: Res<Time>,
     view: Res<View>,
     state: Res<InteractionState>,
     catalog: Option<Res<CharacterCatalog>>,
@@ -1115,7 +1205,6 @@ fn sync_character_actors(
         return;
     };
     let suppress_all = legacy_ranger.as_ref().is_some_and(|m| m.enabled);
-    let now = time.elapsed_secs();
 
     for (actor_tag, mut transform, mut vis) in &mut actors_q {
         if suppress_all {
@@ -1128,14 +1217,17 @@ fn sync_character_actors(
 
         let base_tr = Transform::from_xyz(actor_state.pos.x, actor_state.feet, -actor_state.pos.y)
             .with_rotation(Quat::from_rotation_y(-actor_state.facing));
-        if actor_state.mounted {
+        if actor_state.boat.is_some() {
+            *transform = catalog.as_deref().map_or(base_tr, |cat| {
+                crate::rowing::seated(actor_state, &cat.get(role).manifest)
+            });
+        } else if actor_state.mounted {
             let airborne = matches!(actor_state.action, Action::Jump | Action::Fall);
             let horse_tr = crate::horse::body(
                 actor_state.speed,
                 actor_state.phase,
                 if is_local { view.motion.vertical } else { 0.0 },
                 airborne,
-                now,
             );
             let horse_world = base_tr.mul_transform(horse_tr);
             let (offset_y, offset_z) = catalog.as_deref().map_or((0.0, 0.0), |cat| {
@@ -1188,17 +1280,21 @@ fn sync_character_actors(
             Visibility::Hidden
         };
 
+        let rt = characters.get_mut(role);
+        rt.refresh_anim_durations(clips.as_deref());
+        if actor_state.boat.is_some() {
+            crate::rowing::sync_stroke(rt, actor_state.phase, &mut players_q);
+            continue;
+        }
         let (target_anim, anim_speed_mps) = match &state.phase {
             InteractionPhase::Active {
                 initiator, kind, ..
-            } => (interaction_logical_anim(*kind, role, *initiator), 0.0),
+            } if !actor_state.mounted => (interaction_logical_anim(*kind, role, *initiator), 0.0),
             _ => (
                 LogicalAnim::from_action(actor_state.action, actor_state.mounted),
                 actor_state.speed,
             ),
         };
-        let rt = characters.get_mut(role);
-        rt.refresh_anim_durations(clips.as_deref());
         let clip_dur = rt.clip_duration_secs(target_anim);
         let playback_speed = catalog.as_deref().map_or(1.0, |cat| {
             character_playback_speed(
@@ -1286,6 +1382,8 @@ mod tests {
                 std::time::Duration::from_secs_f32(1.0 / 30.0),
             ))
             .insert_resource(Town::new(r#"{"blocks":[],"doors":[]}"#))
+            .init_resource::<Surface>()
+            .insert_resource(Lake(vec![0; 5120 * 5120 / 8]))
             .init_resource::<InteractionState>()
             .add_systems(Update, step_interaction_state_machine);
 
@@ -1372,6 +1470,33 @@ mod tests {
     }
 
     #[test]
+    fn companion_keeps_the_storey_when_following_and_switching_roles() {
+        let town = Town::new(r#"{"blocks":[],"doors":[],"stairs":[[0,0,3,0,1.5,4,2]]}"#);
+        let surface = Surface::default();
+        let lake = Lake(vec![0; 5120 * 5120 / 8]);
+        let mut state = InteractionState::default();
+        let mut player = ActorControllerState::at(Vec2::new(0., 3.), 0.);
+        player.feet = 4.5;
+        let companion = state.actor_mut(CharacterRole::Princess);
+        companion.pos = Vec2::new(0., 0.5);
+        companion.feet = 3.25;
+        for _ in 0..60 {
+            step_companion_follow(companion, &player, &town, &surface, &lake, 1. / 30.);
+        }
+        assert!(companion.feet > 4.);
+        let mut view = View {
+            pos: player.pos,
+            motion: Motion::at(player.pos, player.facing),
+            ..default()
+        };
+        view.motion.feet = player.feet;
+        let feet = companion.feet;
+        state.switch_role(&mut view, &town);
+        assert_eq!(view.motion.feet, feet);
+        assert_eq!(state.actor(CharacterRole::Knight).feet, player.feet);
+    }
+
+    #[test]
     fn interaction_kind_cycles_and_maps_logical_anims() {
         let mut kind = InteractionKind::Greet;
         kind = kind.next();
@@ -1388,6 +1513,10 @@ mod tests {
         assert_eq!(kind, InteractionKind::Dance);
         kind = kind.next();
         assert_eq!(kind, InteractionKind::Protect);
+        kind = kind.next();
+        assert_eq!(kind, InteractionKind::HighFive);
+        kind = kind.next();
+        assert_eq!(kind, InteractionKind::Cheer);
         kind = kind.next();
         assert_eq!(kind, InteractionKind::Greet);
     }

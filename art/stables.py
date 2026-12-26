@@ -2,6 +2,7 @@
 from atelier import *
 import atelier
 import garden
+import stairs
 
 _bay = '#773c27'
 _hide = '#853e21'
@@ -56,7 +57,7 @@ def _light(x,y):
 def _cupola():
     with frame(0,5.7):
         for z,r,h,mat,t in [(11.67,1.8,1.65,'timber',1.75),(12.21,2.03,.28,'light',1.9),
-                (12.38,1.81,.14,'gold',1.81),(13.48,1.43,2.14,'glass',1.43),
+                (12.38,1.81,.14,'gold',1.81),(13.48,1.43,2.14,'timber',1.43),
                 (14.57,1.81,.3,'oak',2.06),(14.82,2.18,.19,'gold',2.18),
                 (15.18,2.25,.66,'copper',1.46),(15.61,1.46,.2,'gold',1.52),
                 (16.57,1.56,1.74,'copper',.52),(17.51,.53,.18,'gold',.55),
@@ -69,8 +70,10 @@ def _cupola():
                 beam((2.25,0,14.87),(1.45,0,15.53),.043,'gold',5)
                 beam((1.53,0,15.7),(.55,0,17.48),.03,'gold',5)
                 with frame(0,0,0,pi/8):
-                    for j in range(5):
-                        box(0,-1.41,12.76+j*.291,1.14,.145,.113,'oak')
+                    with sash(0,-1.39,12.46,1.04,1.91,arched=True):
+                        arch(0,-1.39,12.46,1.04,1.91,.06,'glass',8)
+                        for j in range(5):
+                            box(0,-1.445,12.76+j*.291,1,.091,.113,'oak')
                     trim(0,-1.44,12.46,1.04,1.91,.135,.101,'light',8)
         ball(0,0,18.67,.18,.18,.18,'gold')
         flag(0,0,18.79,1.05)
@@ -123,6 +126,9 @@ def _barn():
             solid([(-7.2,4.71),(7.2,4.71),(7.2,6.3),(0,11.96),(-7.2,6.3)],0,.41,'plaster')
             for x in (-5.11,-1.7,1.7,5.11):
                 window(x,-.015,1.71,1.2,2.34)
+                with frame(x,.5,0,pi):
+                    trim(0,-.065,1.71,1.2,2.34,.18,.168,'oak')
+                    box(0,-.11,1.65,1.72,.32,.12,'pine')
             for j in range(-4,5):
                 u=j*1.56
                 top=11.89-abs(u)*.775
@@ -156,8 +162,6 @@ def _barn():
             for y,a in ((-1.79,0),(13.188,pi)):
                 with frame(x,y,0,a):
                     window(0,0,1.68,1.14,2.18)
-                    for sign in (-1,1):
-                        box(.355*sign,-.064,2.53,.039,.082,1.63,'gold')
                     box(0,-.064,.31,2.71,.13,.55,'rock')
                     box(0,-.101,.628,2.72,.173,.097,'light')
         for x in (2.59,5.39,8.1,10.83,13.52):
@@ -288,11 +292,6 @@ def _stalls():
             _hay(s*12.09,y+1.5,.065,rng)
             box(s*12.09,y+1.5,.191,1.51,1.38,.247,'timber')
             block(s*12.09,y+1.5,1.56,1.38)
-            with frame(s*13.281,y+1.5,0,-s*pi/2):
-                window(0,0,2.254,1.245,2.034)
-                arch(0,-.078,2.353,.971,1.758,.016,'#d19747')
-                box(0,-.098,3.19,.055,.047,1.632,'iron')
-                box(0,-.098,3.61,.946,.047,.074,'iron')
         # Tack and bridle display across the back wall.
         for j,col in enumerate(('red','navy','#26635a')):
             x=s*(2.286+j*1.438)
@@ -307,6 +306,19 @@ def _stalls():
         _stack(9.74*s,10.922,rng)
     with frame(0,12.517,0,pi):
         _horse_badge(0,3.322,1.112)
+    # Hayloft above the end bays. Keep the central bridle path and stall gates clear.
+    loft = 3.37
+    stairs.flight(2.52,1.31,.054,0,1.54,5.49,loft-.054)
+    stairs.gallery(7.5,8.65,loft,11.6,3.7)
+    stairs.rail((3.29,6.8,loft),(13.22,6.8,loft))
+    stairs.rail((1.7,6.8,loft),(1.7,10.5,loft))
+    stairs.rail((1.7,10.5,loft),(13.22,10.5,loft))
+    for x in (4.01,8.62,13.03):
+        box(x,8.55,2.76,.174,.174,1.08,'oak')
+        box(x,8.65,3.12,.216,3.71,.196,'timber')
+    for x in (9.74,11.08,12.42):
+        _hay(x,9.77,loft,rng)
+    _hay(10.42,9.77,loft+.61,rng)
 
 
 def _fence(x,y,a,length,n):

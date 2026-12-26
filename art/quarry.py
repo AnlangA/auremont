@@ -2,6 +2,7 @@
 from atelier import *
 import atelier
 import garden
+import stairs
 from woodland import fir
 
 
@@ -81,6 +82,9 @@ def _gallery():
     box(32,28.5,-.028,14,49,.042,'paving')
     with frame(32,60):
         box(0,0,-.021,50.6,17.4,.058,'marble')
+        # Side balconies give a level view of the bronze guardians.
+        for side in (-1,1):
+            stairs.loft(7.9*side,3.74,.008,-side*pi/2,1.68,10.24,6.45,4.12,4.0,'marble')
         for x in range(-24,25,8):
             _column(x,-7,9,True)
             _column(x,7,9,False)

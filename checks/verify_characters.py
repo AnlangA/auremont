@@ -38,6 +38,9 @@ REQUIRED_ANIM_KEYS = [
     "gift_receive",
     "dance",
     "protect",
+    "high_five",
+    "cheer",
+    "row",
 ]
 
 REQUIRED_SOCKET_KEYS = [

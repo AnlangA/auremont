@@ -1,6 +1,7 @@
 """South road, merchants' exchange and overnight wagon circles."""
 from atelier import *
 import atelier
+import stairs
 from woodland import fir
 
 
@@ -122,6 +123,7 @@ def _market_hall():
     atelier.roof(0,0,21,18)
     with frame(0,3.48): _balance()
     box(0,0,-.036,22.4,19.4,.105,'plaza')
+    stairs.loft(3.92,-3.91,.016,0,1.3,5.32,3.18,2.46,2.78)
     for s in (-1,1):
         solid([(0,10.555),(10.89*s,5.57),(10.89*s,5.924),(0,10.99)],-9.615,9.615,'slate')
         box(s*10.78,0,5.62,.312,19.33,.421,'timber')

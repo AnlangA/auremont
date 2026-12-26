@@ -2,6 +2,8 @@
 pub mod ambience;
 pub mod atlas;
 pub mod audio;
+pub mod boat;
+pub mod casement;
 pub mod character;
 pub mod chase;
 pub mod gallery;
@@ -18,6 +20,7 @@ pub mod pose;
 pub mod ranger;
 pub mod reel;
 pub mod riding;
+pub mod rowing;
 pub mod saddle;
 pub mod sky;
 pub mod splash;
@@ -37,7 +40,11 @@ use bevy::{
     prelude::*,
     render::{
         camera::Exposure,
-        view::screenshot::{save_to_disk, Screenshot},
+        primitives::Aabb,
+        view::{
+            screenshot::{save_to_disk, Screenshot},
+            VisibilityRange,
+        },
     },
     window::{CursorGrabMode, WindowResolution},
 };
@@ -50,6 +57,8 @@ use weather::Climate;
 pub struct Layout {
     pub lights: Vec<[f32; 4]>,
     pub shelters: Vec<[f32; 5]>,
+    #[serde(default)]
+    windows: Vec<casement::WindowLeaf>,
 }
 
 pub const PLAN: f32 = 1.25;
@@ -107,7 +116,11 @@ pub const STOPS: &[Stop] = &[
 
 impl Layout {
     pub fn covered(&self, p: Vec2, height: f32) -> bool {
-        self.shelters.iter().any(|&[x, y, w, d, a]| {
+        Self::covered_by(&self.shelters, p, height)
+    }
+
+    fn covered_by(shelters: &[[f32; 5]], p: Vec2, height: f32) -> bool {
+        shelters.iter().any(|&[x, y, w, d, a]| {
             let top = if (108.0 * PLAN..170. * PLAN).contains(&y) && x.abs() < 57. * PLAN {
                 54.
             } else if w > 10. {
@@ -139,6 +152,8 @@ pub struct Hinge {
 
 #[derive(Resource)]
 pub struct View {
+    pub boats: boat::Fleet,
+    pub window_target: Option<usize>,
     pub mounted: bool,
     pub horse_pos: Vec2,
     pub horse_heading: f32,
@@ -167,6 +182,8 @@ impl Default for View {
     fn default() -> Self {
         Self {
             aerial: true,
+            boats: default(),
+            window_target: None,
             mounted: false,
             horse_pos: Vec2::new(2.03, -49.) * PLAN,
             horse_heading: 0.,
@@ -196,8 +213,16 @@ impl View {
     pub fn direction(&self) -> Vec2 {
         Vec2::new(self.heading.sin(), self.heading.cos())
     }
+    pub fn near_door(&self, town: &Town) -> Option<usize> {
+        if (self.motion.feet - ground(self.pos)).abs() >= 1.2 {
+            return None;
+        }
+        town.near(self.pos, self.direction())
+    }
     pub fn jump(&mut self, id: usize) {
         let (_, _, x, y, heading, tilt) = STOPS[id];
+        self.boats.leave();
+        self.window_target = None;
         self.aerial = false;
         self.mounted = false;
         self.auto_walk = false;
@@ -230,7 +255,8 @@ pub fn asset_dir() -> PathBuf {
 pub fn run() {
     let dir = asset_dir();
     let data = std::fs::read_to_string(dir.join("town.json")).unwrap();
-    let layout: Layout = serde_json::from_str(&data).unwrap();
+    let mut layout: Layout = serde_json::from_str(&data).unwrap();
+    let windows = casement::Windows::new(std::mem::take(&mut layout.windows));
     let gallery = std::env::args().any(|arg| arg == "--gallery");
     let char_gallery = std::env::args().any(|arg| arg == "--character-gallery");
     let film = std::env::args().any(|arg| arg == "--reel");
@@ -262,6 +288,7 @@ pub fn run() {
         std::fs::read(dir.join("lake.bin")).expect("Missing lake.bin"),
     ))
     .insert_resource(layout)
+    .insert_resource(windows)
     .insert_resource(Town::new(&data))
     .insert_resource(catalog)
     .insert_resource(net_cfg)
@@ -326,15 +353,16 @@ pub fn run() {
         interaction::InteractionPlugin,
         network::NetworkPlugin,
     ))
-    .add_plugins(character::MountPlugin)
+    .add_plugins((character::MountPlugin, boat::BoatPlugin))
     .add_systems(Update, (textures::filter_maps, mill_sails))
-    .add_systems(PostUpdate, optimize_scene_shadow_casters)
+    .add_systems(PostUpdate, configure_scene_visibility)
     .add_systems(Startup, (setup, weather::setup, hud::setup))
     .add_systems(
         Update,
         (
             bind_hinges,
             controls,
+            casement::animate,
             animate,
             cull_interior_lights,
             weather::weather,
@@ -344,14 +372,16 @@ pub fn run() {
         )
             .chain(),
     );
-    if film {
-        std::fs::create_dir_all("target/reel").unwrap();
+    if film || char_gallery {
         app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
             std::time::Duration::from_secs_f64(1. / 30.),
-        ))
-        .init_resource::<reel::Reel>()
-        .add_systems(Update, reel::drive.after(controls).before(animate))
-        .add_systems(Last, reel::capture);
+        ));
+    }
+    if film {
+        std::fs::create_dir_all("target/reel").unwrap();
+        app.init_resource::<reel::Reel>()
+            .add_systems(Update, reel::drive.after(controls).before(animate))
+            .add_systems(Last, reel::capture);
     }
     if film || gallery || char_gallery {
         app.insert_resource(audio::Mix {
@@ -429,11 +459,12 @@ pub fn setup(
     // Locally warm pools of light beneath the vaulted ceilings (distance-culled by camera).
     for &[x, y, z, power] in &layout.lights {
         let range = if power > 600. { 16. } else { 6.5 };
+        let intensity = power * 1830.;
         commands.spawn((
-            InteriorLight { range },
+            InteriorLight { intensity },
             PointLight {
                 color: Color::srgb(1., 0.749, 0.48),
-                intensity: power * 1830.,
+                intensity,
                 range,
                 radius: 0.36,
                 ..default()
@@ -449,22 +480,32 @@ pub fn setup(
 
 #[derive(Component)]
 struct InteriorLight {
-    range: f32,
+    intensity: f32,
 }
 
 fn cull_interior_lights(
     camera: Single<&Transform, With<Camera3d>>,
-    mut lights: Query<(&InteriorLight, &Transform, &mut Visibility), Without<Camera3d>>,
+    mut lights: Query<
+        (&InteriorLight, &Transform, &mut PointLight, &mut Visibility),
+        Without<Camera3d>,
+    >,
     mut last_cam: Local<Option<Vec3>>,
 ) {
     let cam_pos = camera.translation;
-    if last_cam.is_some_and(|prev| prev.distance_squared(cam_pos) < 1.5 * 1.5) {
+    if last_cam.is_some_and(|prev| prev.distance_squared(cam_pos) < 0.25 * 0.25) {
         return;
     }
     *last_cam = Some(cam_pos);
-    for (light, tr, mut vis) in &mut lights {
+    for (source, tr, mut light, mut vis) in &mut lights {
         let cutoff = light.range + 46.0;
-        let next = if tr.translation.distance_squared(cam_pos) <= cutoff * cutoff {
+        let distance_sq = tr.translation.distance_squared(cam_pos);
+        let next = if distance_sq < cutoff * cutoff {
+            // Ease out the glow visible through open windows before culling.
+            let t = ((cutoff - distance_sq.sqrt()) / 16.).min(1.);
+            let intensity = source.intensity * (t * t * (3. - 2. * t));
+            if light.intensity != intensity {
+                light.intensity = intensity;
+            }
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -475,33 +516,65 @@ fn cull_interior_lights(
     }
 }
 
-fn optimize_scene_shadow_casters(
+fn configure_scene_visibility(
     mut commands: Commands,
     added: Query<
         (
             Entity,
-            Option<&bevy::gltf::GltfMaterialName>,
-            Option<&Parent>,
+            &Mesh3d,
+            &bevy::gltf::GltfMaterialName,
+            &Parent,
+            &Aabb,
+            &MeshMaterial3d<StandardMaterial>,
         ),
         Added<Mesh3d>,
     >,
     names: Query<&Name>,
+    materials: Res<Assets<StandardMaterial>>,
 ) {
-    for (entity, mat_name, parent) in &added {
-        let is_non_caster_mat = mat_name.is_some_and(|m| matches!(m.0.as_str(), "glow" | "water"));
-        let is_far_backdrop = parent
-            .and_then(|p| names.get(p.get()).ok())
-            .is_some_and(|n| {
-                let s = n.as_str();
-                s.starts_with("Alps |")
-                    || s.starts_with("Boundary")
-                    || s.starts_with("Lake |")
-                    || s.starts_with("Skerry")
-                    || s.starts_with("Falls")
-            });
-        if is_non_caster_mat || is_far_backdrop {
+    for (entity, mesh, label, parent, bounds, material) in &added {
+        let name = label.0.as_str();
+        let backdrop = names.get(parent.get()).is_ok_and(|s| {
+            s.starts_with("Alps |")
+                || s.starts_with("Boundary")
+                || s.starts_with("Lake |")
+                || s.starts_with("Skerry")
+                || s.starts_with("Falls")
+        });
+        if matches!(name, "glow" | "water") || backdrop {
             commands.entity(entity).insert(bevy::pbr::NotShadowCaster);
+            continue;
         }
+        // Small ornaments are separate draws even when only a few pixels wide.
+        // Keep the building shell, window panes, doors and cutout canopies intact.
+        let ornament = matches!(
+            name,
+            "gold" | "iron" | "moss" | "leaf" | "autumn" | "flower"
+        ) || (name.starts_with('#')
+            && materials
+                .get(material.id())
+                .is_some_and(|m| m.alpha_mode == AlphaMode::Opaque));
+        if !ornament
+            || !mesh
+                .0
+                .path()
+                .is_some_and(|p| p.path() == std::path::Path::new("auremont.glb"))
+        {
+            continue;
+        }
+        let diameter = bounds.half_extents.length() * 2.;
+        let cutoff = match diameter {
+            d if d < 1. => 140.,
+            d if d < 4. => 230.,
+            d if d < 12. => 330.,
+            d if d < 25. => 500.,
+            _ => continue,
+        };
+        // Static batches have vertices in world coordinates and share an origin.
+        commands.entity(entity).insert(VisibilityRange {
+            use_aabb: true,
+            ..VisibilityRange::abrupt(0., cutoff)
+        });
     }
 }
 
@@ -511,9 +584,14 @@ pub fn bind_hinges(
     mut view: ResMut<View>,
     named: Query<(Entity, &Name), (Added<Name>, Without<Mesh3d>)>,
     mut count: Local<usize>,
+    mut windows: ResMut<casement::Windows>,
     surface: Res<surface::Surface>,
 ) {
     for (entity, name) in &named {
+        if let Some(key) = name.strip_prefix("Window_") {
+            windows.bind(key, entity);
+            continue;
+        }
         if name.as_str() == "Mill rotor" {
             commands.entity(entity).insert(Mill);
             continue;
@@ -546,15 +624,17 @@ pub fn bind_hinges(
     {
         view.ready = true;
         info!(
-            "Loaded {} interactive entrances and {} hinged leaves",
+            "Loaded {} interactive entrances, {} door leaves and {} windows",
             town.doors.len(),
-            *count
+            *count,
+            windows.len()
         );
     }
 }
 
 #[derive(bevy::ecs::system::SystemParam)]
 pub struct ControlContext<'w> {
+    windows: ResMut<'w, casement::Windows>,
     filming: Option<Res<'w, reel::Reel>>,
     gallery: Option<Res<'w, gallery::Tour>>,
     char_gallery: Option<Res<'w, gallery::CharacterTour>>,
@@ -591,6 +671,7 @@ pub fn controls(
     }
     let dt = time.delta_secs().min(0.068);
     let v = &mut *view;
+    v.window_target = None;
     v.capture_toast = (v.capture_toast - dt).max(0.);
     if keys.just_pressed(KeyH) {
         v.hidden = !v.hidden;
@@ -681,6 +762,9 @@ pub fn controls(
         0.003
     };
     if v.aerial {
+        if keys.just_pressed(KeyE) && !online_or_connecting {
+            ctx.windows.toggle_all();
+        }
         v.yaw += spin - drag.x * 0.004;
         v.pitch = (v.pitch + elevation + drag.y * 0.0038).clamp(0.055, 1.5);
         v.radius = (v.radius * (-scroll.delta.y * scroll_k).exp()).clamp(21., 2030.);
@@ -691,7 +775,7 @@ pub fn controls(
             .target
             .clamp(Vec3::new(-600., 6., -578.), Vec3::new(600., 85., 718.));
     } else {
-        if keys.just_pressed(KeyX) {
+        if keys.just_pressed(KeyX) && v.boats.active.is_none() {
             v.auto_walk = !v.auto_walk;
         }
         if keys.pressed(KeyS) {
@@ -722,15 +806,21 @@ pub fn controls(
             surface: &ctx.surfaces,
             lake: &ctx.lake,
         };
+        let boat_action = keys.just_pressed(KeyE) && boat::hint(v).is_some();
         if ctx.surfaces.ready {
             v.horse_hint = (v.horse_hint - dt).max(0.);
-            if keys.just_pressed(KeyG) {
+            if keys.just_pressed(KeyG) && v.boats.active.is_none() && !boat_action {
                 riding::toggle(v, &world);
             }
-            if v.mounted {
+            let boarded_or_left = boat_action && boat::toggle(v, &world);
+            if v.boats.active.is_some() {
+                boat::row(v, &input, &world, dt);
+            } else if v.mounted {
                 riding::ride(v, &input, &world, dt)
-            } else {
+            } else if !boarded_or_left {
+                let previous = v.pos;
                 v.motion.advance(&mut v.pos, &input, &world, dt);
+                boat::avoid_hulls(v, previous);
             }
         }
         if let Some(pin) = v.waypoint {
@@ -739,10 +829,16 @@ pub fn controls(
             }
         }
         v.blocked = (v.blocked - dt).max(0.);
-        let online = ctx.network.as_ref().is_some_and(|n| n.is_connected());
-        if !online && keys.just_pressed(KeyE) && (v.motion.feet - ground(v.pos)).abs() < 1.2 {
-            if let Some(i) = town.near(v.pos, heading) {
-                v.blocked = if town.toggle(i, v.pos) { 0. } else { 1.4 };
+        if !boat_action && v.boats.active.is_none() && boat::hint(v).is_none() {
+            let door = v.near_door(&town);
+            v.window_target = ctx.windows.target(v, door.map(|i| &town.doors[i]));
+            if !online_or_connecting && keys.just_pressed(KeyE) {
+                if let Some(i) = v.window_target {
+                    let open = !ctx.windows.is_open(i);
+                    ctx.windows.set_open(i, open);
+                } else if let Some(i) = door {
+                    v.blocked = if town.toggle(i, v.pos) { 0. } else { 1.4 };
+                }
             }
         }
     }
@@ -822,7 +918,11 @@ pub fn animate(
         (
             Transform::from_xyz(
                 v.pos.x,
-                v.motion.eye() + if v.mounted { 0.97 } else { 0. },
+                if v.boats.active.is_some() {
+                    v.motion.feet + 1.35
+                } else {
+                    v.motion.eye() + if v.mounted { 0.97 } else { 0. }
+                },
                 -v.pos.y,
             )
             .with_rotation(Quat::from_rotation_y(-v.heading) * Quat::from_rotation_x(v.tilt)),

@@ -59,9 +59,8 @@ def rasterize(binary, draw):
     count = 0
     for node in data['nodes']:
         name = node.get('name', '')
-        # Architectural meshes are already world-space. Moving parts have
-        # local vertices, but all door hinges and the windmill are on dry land.
-        if 'mesh' not in node or name.startswith(('Door_', 'Mill rotor', 'Swim ladder')):
+        # Skiffs are mobile. Only the runtime knows their current footprints.
+        if 'mesh' not in node or name.startswith(('Door_', 'Window_', 'Mill rotor', 'Swim ladder', 'Skiff_')):
             continue
         if any(k in node for k in ('rotation', 'scale', 'matrix')):
             raise ValueError(f'Apply the object transform before baking {name}')
@@ -166,9 +165,15 @@ def main():
              (0,185), (-200,0), (200,0), (58.3675,-5), (-58.3675,-5)]
     land = [(0,0), (0,138), (0,-113), (0,-171), (21,-187), (-49,-171), (125,0), (-125,0), (112,123),
             (-112,123), (119,-153), (-119,-153), (0,253), (268,0), (-268,0),
-            (165,-55), (0,-56.125), (0,-65.375), (66,29), (-62,53), (65,-25),
+            (165,-55), (0,-56.125), (0,-65.375), (66,29), (-62,53),
             (353,0), (0,-257), (0,375)]
     docks = []
+    # Every berth, including the old cargo-skiff locations, must be navigable.
+    for x,y,yaw in json.loads((ASSETS.parent/'art'/'skiffs.json').read_text()):
+        for side in (-.92,0,.92):
+            for length in (-2.35,0,2.55):
+                clear.append((x+(side*np.cos(yaw)+length*np.sin(yaw))/plan,
+                              y+(length*np.cos(yaw)-side*np.sin(yaw))/plan))
     for x, y, sign in ((58.3675,-17,-1), (60.24,-89,1)):
         for s in (-1, 1):
             # Approach and ladder alignment. Also check the centre path

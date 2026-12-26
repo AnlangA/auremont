@@ -281,6 +281,63 @@ pub fn capture(
 // Frame-rate independent acceptance checks on the real GLB. Only used by --gallery.
 fn trial(world: &motion::World) {
     use motion::{Action, Input};
+    // Use the actual exported walls, landings and water mask. A synthetic flat
+    // world cannot catch a beam across a stairwell or a pier fouling an oar.
+    #[derive(Deserialize)]
+    struct Routes {
+        stairs: Vec<[f32; 7]>,
+    }
+    let data = std::fs::read(asset_dir().join("town.json")).unwrap();
+    let routes: Routes = serde_json::from_slice(&data).unwrap();
+    let mut blocked = Vec::new();
+    for &[x, y, base, angle, _, run, rise] in &routes.stairs {
+        let direction = Vec2::from_angle(angle).perp();
+        let start = Vec2::new(x, y) - direction * 0.22;
+        let mut pos = start;
+        let mut walker = motion::Motion::at(start, -angle);
+        walker.feet = base;
+        for sign in [1., -1.] {
+            let distance = run + 0.51;
+            let count = (distance / 0.28).ceil();
+            for _ in 0..count as usize {
+                walker.walk(
+                    &mut pos,
+                    direction * sign * 5.,
+                    distance / (5. * count),
+                    world,
+                );
+            }
+            let (target, level) = if sign > 0. {
+                (start + direction * distance, base + rise)
+            } else {
+                (start, base)
+            };
+            if pos.distance(target) > 0.12 || (walker.feet - level).abs() > 0.22 {
+                blocked.push((start, base, sign, pos, walker.feet));
+                break;
+            }
+        }
+    }
+    info!(
+        "Stair traversal: {} flights, {} blocked",
+        routes.stairs.len(),
+        blocked.len()
+    );
+    assert!(blocked.is_empty(), "Blocked stair approaches: {blocked:?}");
+    for pier in 28..32 {
+        let mut v = View::default();
+        v.jump(pier);
+        assert!(boat::toggle(&mut v, world));
+        let origin = v.pos;
+        let forward = Input {
+            axis: Vec2::Y,
+            ..default()
+        };
+        for _ in 0..60 {
+            boat::row(&mut v, &forward, world, 1. / 60.);
+        }
+        assert!(v.pos.distance(origin) > 1., "Skiff stuck at pier {pier}");
+    }
     let still = || Input {
         facing: Vec2::Y,
         ..default()
@@ -522,6 +579,7 @@ pub fn capture_characters(
     characters: Option<Res<crate::character::Characters>>,
     mounts: Option<Res<crate::character::Mounts>>,
     mut interaction: ResMut<crate::interaction::InteractionState>,
+    mut windows: ResMut<casement::Windows>,
     mut frame: Local<usize>,
     mut quit: EventWriter<AppExit>,
 ) {
@@ -538,7 +596,7 @@ pub fn capture_characters(
 
     *frame += 1;
     let frame = *frame;
-    const SHOTS: [&str; 9] = [
+    const SHOTS: [&str; 14] = [
         "character_knight",
         "character_princess",
         "character_duo_greet",
@@ -548,6 +606,11 @@ pub fn capture_characters(
         "character_knight_ride",
         "character_princess_ride",
         "character_duo_ride",
+        "character_duo_high_five",
+        "character_duo_cheer",
+        "character_rowing",
+        "open_window",
+        "shop_stair",
     ];
 
     if frame == 1 {
@@ -650,11 +713,13 @@ pub fn capture_characters(
                 *interaction.actor_mut(CharacterRole::Princess) = ps;
                 *interaction.actor_mut(CharacterRole::Knight) = ks;
             }
-            2..=5 => {
+            2..=5 | 9 | 10 => {
                 let kind = match i {
                     2 => InteractionKind::Greet,
                     3 => InteractionKind::Gift,
                     4 => InteractionKind::Dance,
+                    9 => InteractionKind::HighFive,
+                    10 => InteractionKind::Cheer,
                     _ => InteractionKind::Protect,
                 };
                 let half = interaction_pair_spacing(kind) * 0.5;
@@ -674,7 +739,7 @@ pub fn capture_characters(
                 view.motion = motion::Motion::at(bridge_center, 0.0);
                 view.heading = 0.14;
                 view.tilt = 0.06;
-                view.zoom = 0.72;
+                view.zoom = 0.83;
 
                 interaction.phase = InteractionPhase::Active {
                     seq: (i + 1) as u32,
@@ -730,7 +795,7 @@ pub fn capture_characters(
                 view.horse_heading = 0.12;
                 view.heading = std::f32::consts::PI - 0.18;
                 view.tilt = 0.06;
-                view.zoom = 0.85;
+                view.zoom = 0.93;
 
                 let mut knight_state =
                     ActorControllerState::at_for(CharacterRole::Knight, knight_pos, 0.12);
@@ -746,9 +811,46 @@ pub fn capture_characters(
                 princess_state.horse_heading = -0.12;
                 *interaction.actor_mut(CharacterRole::Princess) = princess_state;
             }
+            11 => {
+                interaction.phase = InteractionPhase::Idle;
+                let skiff = &mut view.boats.skiffs[0];
+                skiff.pos.y -= 9.;
+                skiff.phase = 0.25;
+                let skiff = *skiff;
+                view.boats.active = Some(0);
+                view.pos = skiff.pos;
+                view.motion = motion::Motion::at(skiff.pos, skiff.facing);
+                view.motion.feet = motion::WATER;
+                view.heading = skiff.facing + 0.82;
+                view.tilt = -0.10;
+                view.zoom = 1.04;
+                let mut rower =
+                    ActorControllerState::at_for(CharacterRole::Knight, skiff.pos, skiff.facing);
+                rower.feet = motion::WATER;
+                rower.boat = Some(0);
+                rower.phase = skiff.phase;
+                rower.horse_pos = off_k;
+                *interaction.actor_mut(CharacterRole::Knight) = rower;
+            }
+            12 | 13 => {
+                view.jump(1);
+                view.third = false;
+                view.pos = if i == 12 {
+                    Vec2::new(-5.1, -21.) * PLAN
+                } else {
+                    Vec2::new(-8.32, -22.6) * PLAN
+                };
+                view.heading = if i == 12 { -FRAC_PI_2 } else { -1.13 };
+                view.tilt = 0.04;
+                view.motion = motion::Motion::at(view.pos, view.heading);
+                if i == 12 {
+                    let index = windows.target(&view, None).expect("Inn street window");
+                    windows.set_open(index, true);
+                }
+            }
             _ => {}
         }
-    } else if within == 28 {
+    } else if within == 31 {
         let path = format!("previews/{}.png", SHOTS[i]);
         info!("Capturing character gallery shot: {path}");
         commands

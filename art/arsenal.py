@@ -1,5 +1,6 @@
 """Maritime Guild. Palazzo, bell tower and the mariners' hall of offerings."""
 from atelier import *
+import stairs
 
 def _star(x,y,z,r,m='gold'):
     def ray(i):
@@ -91,15 +92,16 @@ def _belfry():
 def _sash(x,y,z,lit,small=False):
     w=1.32 if small else 1.76
     h=3.36 if small else 4.71
-    arch(x,y-.06,z,w,h,.142,'#c58444' if lit else 'glass',8)
     trim(x,y-.093,z,w,h,.24,.166,'light',8)
     box(x,y-.16,z-.07,w+.67,.53,.24,'shade')
-    box(x,y-.16,z+h*.42,.091,.078,h*.86,'light')
-    box(x,y-.15,z+h*.52,w,.102,.086,'gold')
-    for s in (-1,1):
-        trim(x+s*w*.236,y-.16,z+.07,w*.43,h-w*.43,.084,.065,'light',6)
-    _roundel(x,y-.171,z+h-w*.261,w*.154,'gold',10)
-    _roundel(x,y-.235,z+h-w*.261,w*.109,'glow' if lit else 'glass',10)
+    with sash(x,y-.06,z,w,h,arched=True):
+        arch(x,y-.06,z,w,h,.142,'#c58444' if lit else 'glass',8)
+        box(x,y-.16,z+h*.42,.091,.078,h*.86,'light')
+        box(x,y-.15,z+h*.52,w,.102,.086,'gold')
+        for s in (-1,1):
+            trim(x+s*w*.236,y-.16,z+.07,w*.43,h-w*.43,.084,.065,'light',6)
+        _roundel(x,y-.171,z+h-w*.261,w*.154,'gold',10)
+        _roundel(x,y-.235,z+h-w*.261,w*.109,'glow' if lit else 'glass',10)
 
 def _porch():
     for i in range(8):
@@ -304,7 +306,6 @@ def _hall():
                 banner(0,-.537,10.516,1.705,3.958)
                 lantern(0,-.551,2.422)
             with frame(17.015*s,y,0,-s*pi/2):
-                _sash(0,0,3.867,j%2==0)
                 box(0,-.21,2.324,5.373,.343,.174,'gold')
                 box(0,-.098,1.181,5.373,.151,2.228,'timber')
                 for k in (-1,1):
@@ -319,11 +320,6 @@ def _hall():
         banner(s*12.23,.625,12.531,2.084,5.32)
         with frame(0,27.59):
             banner(6.14*s,-.264,13.668,3.582,7.519)
-            for j in range(4): _sash(s*(1.392+3.742*j),0,1.21,True)
-        with frame(0,.422,0,pi):
-            for j in (1,2,3):
-                _sash(s*4.97*j,0,1.36,j%2==1)
-                _sash(s*4.97*j,0,9.21,True,True)
         for y in (.68,27.31):
             box(s*9.86,y,6.83,14.413,.52,.227,'timber')
             box(s*9.86,y,6.994,14.404,.564,.083,'gold')
@@ -348,7 +344,22 @@ def _hall():
     with frame(0,27.384,10): _clock()
     lights.extend([(158,32,11.252,2610),(158,41,4.923,1460),(158,20,4.33,439)])
 
+def _chart_gallery():
+    # Above the loggia, the two outer aisles meet at the small upper sashes.
+    group('Maritime Guild • Chart gallery')
+    z = 8.25
+    stairs.gallery(0, 1.46, z, 34.08, 2.08)
+    stairs.rail((-14.25, 2.5, z), (14.25, 2.5, z))
+    box(0, 2.5, z-.16, 34.08, .16, .15, 'timber')
+    box(0, 2.59, z-.12, 34.08, .034, .046, 'gold')
+    for side in (-1, 1):
+        stairs.flight(15.15*side, 14.5, 0, pi, 1.8, 12, z)
+        stairs.rail((16.05*side, 2.5, z), (17*side, 2.5, z))
+        for x in (4.97, 9.94, 14.91):
+            bar((side*x, .44, z-1.57), (side*x, 2.37, z-.19), .19, .19, 'oak')
+
 def build():
     with frame(158,18):
         _facade()
         _hall()
+        _chart_gallery()

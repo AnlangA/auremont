@@ -2,6 +2,7 @@
 from atelier import *
 import atelier
 import garden
+import stairs
 from woodland import fir
 
 CITRUS = '#f78a24'
@@ -54,6 +55,9 @@ def _vault():
     group('County • Highgarden / Orangery')
     _ground(0,0,47.9,20.7,'marble',.016)
     atelier.roof(0,0,43,15.2)
+    # A side flight rises between the citrus planters and into the cupola.
+    well = (4.14, .57, 1.68, 6.2)
+    stairs.well(well, 9.23, 9.75, 'marble')
     for s in (-1,1):
         for x in range(-21,22,6):
             _pillar(x,s*7.5)
@@ -84,15 +88,15 @@ def _vault():
             box(0,0,12.44,9.66,.38,.22,'gold')
     for z,w,d,m in ((7.16,43.2,16.47,'shade'),(7.45,43.9,17.07,'light'),
                     (7.74,43.52,16.54,'stone'),(7.96,44.16,17.2,'light')):
-        box(0,0,z,w,d,.3,m)
+        stairs.slab(0,0,z+.15,w,d,*well,m,.3)
     # Parcel the arcade soffit into gold-rimmed coffers. Three hanging
     # sunbursts echo the pierced central pediments.
     for j in range(-3,4):
-        box(6*j,0,7.005,5.54,14.13,.086,'copper')
+        stairs.slab(6*j,0,7.048,5.54,14.13,*well,'copper',.086)
         for s in (-1,1):
-            box(6*j+s*2.54,0,6.939,.095,13.77,.076,'gold')
+            stairs.slab(6*j+s*2.54,0,6.977,.095,13.77,*well,'gold',.076)
         for q in (-6.65,-2.3,2.3,6.65):
-            box(6*j,q,6.94,5.02,.096,.075,'gold')
+            stairs.slab(6*j,q,6.9775,5.02,.096,*well,'gold',.075)
         if abs(j) in (0,2):
             cyl(6*j,0,6.38,.054,1.18,'gold',8)
             ball(6*j,0,5.68,.416,.416,.526,'glow',10)
@@ -103,7 +107,7 @@ def _vault():
                     beam((0,0,6.145),(.45,0,5.68),.047,'gold',5)
                     beam((.46,0,5.68),(0,0,5.239),.047,'gold',5)
             lights.append((*atelier._world(6*j,0,5.13),435))
-    box(0,0,8.62,14.12,16.41,1.22,'stone')
+    stairs.slab(0,0,9.23,14.12,16.41,*well,'stone',1.22)
     for s in (-1,1):
         solid([(-7.54,8.72),(7.54,8.72),(0,13.42)],s*8.69,s*7.17,'light')
         solid([(-6.18,9.09),(6.18,9.09),(0,12.9)],s*8.72,s*8.71,'navy')
@@ -114,7 +118,12 @@ def _vault():
             beam((.8*cos(a),s*8.85,10.67+.8*sin(a)),
                  (1.45*cos(a),s*8.85,10.67+1.45*sin(a)),.14,'gold',5,.013)
         ball(0,s*8.82,10.67,.79,.225,.79,'gold',12)
-    cyl(0,0,10.59,6.86,2.92,'stone',24)
+    for i in range(32):
+        with frame(0,0,0,tau*(i+.5)/32):
+            box(0,-6.72,10.59,1.35,.22,2.92,'stone')
+    cyl(0,0,9.24,2.23,.02,'marble',32)
+    cyl(0,0,9.257,1.98,.016,'gold',32)
+    cyl(0,0,9.27,1.90,.016,'navy',32)
     for i in range(16):
         with frame(0,0,0,tau*i/16):
             arch(0,-6.874,9.49,1.39,2.35,.151,'glass',8)

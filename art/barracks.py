@@ -2,6 +2,7 @@
 from atelier import *
 import atelier
 import garden
+import stairs
 
 STEEL = '#758497'
 BRONZE = '#b88041'
@@ -166,7 +167,9 @@ def _hall_shell():
             box(s*9.85,y,4.88,.589,.71,9.76,'timber')
             block(s*9.85,y,.61,.71)
             bar((s*10,y,10.21),(0,y,17.943),.53,.57,'oak')
-            bar((s*9.76,y,5.67),(s*5.39,y,9.38),.389,.52,'oak')
+            # Raise the front braces above the two gallery landings.
+            spring = 8.14 if y == 2.6 else 5.67
+            bar((s*9.76,y,spring),(s*5.39,y,9.38),.389,.52,'oak')
             bar((s*6.76,y,12.988),(s*.173,y,9.46),.312,.283,'oak')
             for z in (1.54,5.97,9.4):
                 box(s*9.85,y,z,.66,.771,.206,'gold')
@@ -200,6 +203,8 @@ def _armour(x,y,heading):
 
 
 def _hall_interior():
+    # Run the gallery stairs between the mess tables and the armour stands.
+    stairs.tribune(3.25, 6.02, 16.27, 2.75, 7.32, 1.38, 9.34)
     box(0,11.6,.031,3.687,22.147,.019,'red')
     for s in (-1,1):
         for u in (1.5,1.72):

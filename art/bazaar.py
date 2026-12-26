@@ -1,6 +1,7 @@
 """The Drapers' Court. A Flemish cloth hall and the outdoor silk exchange."""
 from atelier import *
 import atelier, garden
+import stairs
 
 JADE='#196359'
 WINE='#78273d'
@@ -161,7 +162,7 @@ def _walls():
         _gable(x,w,11.66,h,x==0)
         _ridge(x,w,h)
     for x in (-9,-6,-3,0,3,6,9):
-        window(x,31.708,3.68,1.887,5.71)
+        trim(x,31.668,1.344,1.89,5.45,.18,.16,'light')
         with frame(x,32.294,0,pi):
             window(0,0,1.344,1.89,5.45)
         box(x,32.499,8.65,2.121,.485,.285,'light')
@@ -244,6 +245,14 @@ def _bolts(n,shift=0):
 def _loomroom():
     # Central nave and side aisles divided by late Gothic pier supports.
     for s in (-1,1):
+        # The two cloth galleries connect behind the suspended lamps.
+        stairs.flight(6.12*s,2.88,0,0,1.46,9.82,5.51)
+        stairs.gallery(8.39*s,22.1,5.51,6.08,18.8)
+        stairs.rail((6.85*s,12.7,5.51),(11.43*s,12.7,5.51))
+        for a,b in ((12.7,24),(26,31.5)):
+            stairs.rail((5.35*s,a,5.51),(5.35*s,b,5.51))
+        for y in (15,19,23,27,31):
+            box(s*8.1,y,5.33,6.98,.25,.27,'timber')
         for y in range(3,32,4):
             x=4.61*s
             block(x,y,1.063,1.062)
@@ -258,7 +267,7 @@ def _loomroom():
             for d in (-1,1):
                 bar((x,y,8.184),(x,y+d*1.846,10.64),.261,.254,'timber')
         for k,y in enumerate((6.19,12.19,18.19,24.19)):
-            with frame(8.079*s,y,0,-s*pi/2):
+            with frame((8.89 if k<2 else 8.079)*s,y,0,-s*pi/2):
                 _loom(DYES[k+int(s+1)],'navy')
         for k,y in enumerate((7,15,23)):
             with frame(s*10.915,y,9.56,-s*pi/2):
@@ -275,6 +284,9 @@ def _loomroom():
                 box(s*x,29.62,.335+i*.89,3.59,.596,.143,'pine')
                 with frame(s*x,29.315,.591+i*.89):
                     _bolts(8,i*2)
+    stairs.gallery(0,25,5.51,10.7,2)
+    for y in (24,26):
+        stairs.rail((-5.35,y,5.51),(5.35,y,5.51))
     box(0,17,.017,4.29,28,.014,'red')
     for x in (-2.06,-1.867,1.867,2.06): box(x,17,.028,.038,28,.013,'gold')
     with frame(0,31.357,9.612): _arras(4.879,7.7,WINE,'navy')

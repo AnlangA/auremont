@@ -634,7 +634,7 @@ def build_knight() -> Path:
                 v.co.z -= min_z
             m.data.update()
 
-    # 6. Retarget all 14 CC0 animations onto Fumiriya's VRoid rig (including wide-straddle mount)
+    # 6. Retarget locomotion and bake the procedural paired gestures and seated poses.
     clips = rig.retarget_animation_library(arm_obj, style="knight")
 
     # Measure exact mount pose anchor & joint targets (relative to Socket_Saddle)

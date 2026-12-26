@@ -105,8 +105,10 @@ def town():
         for y in (-24,-13.3,-2.6,8.1): streetlamp(s*22.24,y,0)
         for y in (-15.24,-24.7): g.bed(s*19.01,y,0,2.95,5.34)
         for y in (-28.21,-19.37,-10.63): g.tree(s*18.83,y,0,1.18,0 if y!=-19.37 else 1)
-        for y in (-27,-16,-10,4,12): g.tree(s*37.16,y,0,1.19, [1,0,3][int(y)%3])
-        for y in (-18.27,-29.4): g.tree(s*8.12,y,0,.94,0 if s>0 else 3)
+        # Prune the crowns beside the stair approaches to the wall walk.
+        for y,scale in ((-27,1.19),(-16,1.19),(-10,.82),(4,.55),(12,1.19)):
+            g.tree(s*37.16,y,0,scale, [1,0,3][int(y)%3])
+        for y in (-18.27,-29.4): g.tree(s*8.12,y,0,.67 if y < -28 else .94,0 if s>0 else 3)
         for y in (-29.97,13.88):
             g.tree(s*28.92,y,0,.94,1)
         box(s*14.46,-1.61,-.002,8.63,7.38,.021,'grass')
@@ -219,4 +221,6 @@ def build():
         decorators.build()
     lake()
     shelters.extend(atelier.roofs)
-    return county.scale(dict(doors=doors,blocks=blocks,lights=lights,shelters=shelters))
+    import stairs, windows
+    return county.scale(dict(doors=doors,windows=windows.finish(),stairs=stairs.flights,
+                             blocks=blocks,lights=lights,shelters=shelters))

@@ -142,7 +142,10 @@ fn play_pose(
     let motion = &view.motion;
     let wind = climate.as_ref().map_or(0.16, |c| c.wind());
 
-    let snap = gallery.is_some()
+    // A delayed shoulder or wrist would pull the hands away from the oars.
+    let rowing = view.boats.active.is_some();
+    let snap = rowing
+        || gallery.is_some()
         || state.last_pos.is_none_or(|p| p.distance(view.pos) > 2.5)
         || state.last_mounted != view.mounted;
     if snap {
@@ -164,26 +167,30 @@ fn play_pose(
     }
     state.landing_dip = (state.landing_dip - dt * 4.5).max(0.);
     state.was_airborne = airborne;
-    state.last_pos = Some(view.pos);
+    state.last_pos = (!rowing).then_some(view.pos);
     state.last_mounted = view.mounted;
     state.last_facing = motion.facing;
 
     placement.translation = body;
     placement.rotation = Quat::from_rotation_y(-motion.facing);
-    if view.mounted {
-        let horse = crate::horse::body(motion.speed, motion.phase, motion.vertical, airborne, now);
+    if rowing {
+        **placement = crate::boat::seat(view.pos, motion.facing);
+        placement.rotate_local_y(PI);
+    } else if view.mounted {
+        let horse = crate::horse::body(motion.speed, motion.phase, motion.vertical, airborne);
         **placement = placement.mul_transform(horse);
     }
 
     // Subtle secondary expressiveness layered on top of the exact base pose:
     // head gaze toward camera, gentle banking into turns, and landing recoil.
-    let gaze_allowed = !matches!(
-        motion.action,
-        crate::motion::Action::Climb
-            | crate::motion::Action::Mantle
-            | crate::motion::Action::Roll
-            | crate::motion::Action::Swim
-    );
+    let gaze_allowed = !rowing
+        && !matches!(
+            motion.action,
+            crate::motion::Action::Climb
+                | crate::motion::Action::Mantle
+                | crate::motion::Action::Roll
+                | crate::motion::Action::Swim
+        );
     let rel_yaw = if gaze_allowed && gallery.is_none() {
         wrap_angle(view.heading - motion.facing).clamp(-0.72, 0.72)
     } else {
@@ -203,7 +210,9 @@ fn play_pose(
     let cape_lag = state.cape_lag;
 
     let sample = |bone: Bone| {
-        let mut p = if view.mounted {
+        let mut p = if rowing {
+            mountpose::row(bone, motion.phase)
+        } else if view.mounted {
             mountpose::mounted(bone, motion, now)
         } else {
             crate::pose::pose(bone, motion, now)

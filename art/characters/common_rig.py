@@ -1762,7 +1762,7 @@ def retarget_animation_library(
                     pb.rotation_mode = "QUATERNION"
                     pb.rotation_quaternion = _armature_quat_to_bone_local(arm_obj, bn, _rot_xyz(*ang_xyz))
         else:
-            is_mount = (logical_key == "mount")
+            is_mount = logical_key in ("mount", "row")
             # On mount: Cape.01 sweeps cleanly over the saddle cantle, then Cape.02 curves
             # smoothly downward over the horse's hindquarters with clean croup clearance.
             cape_lift = 0.68 if is_mount else (0.28 if is_fast else (0.14 if logical_key in ("walk", "dance", "protect") else 0.05))
@@ -1779,7 +1779,128 @@ def retarget_animation_library(
                     pb.rotation_mode = "QUATERNION"
                     pb.rotation_quaternion = _armature_quat_to_bone_local(arm_obj, bn, _rot_xyz(*ang_xyz))
 
+    def paired_gesture(high_five: bool, t: float) -> None:
+        """Blend from the idle clip into a shared palm contact or two overhead pumps."""
+        weight = _smoothstep(0.03, 0.34, t) * (1.0 - _smoothstep(0.68, 0.98, t))
+        if weight <= 0:
+            return
+        # Both clips reach their peak on the same frame for both rigs.
+        if high_five:
+            accent = _smoothstep(0.33, 0.50, t) * (1.0 - _smoothstep(0.50, 0.64, t))
+        else:
+            accent = math.sin(math.pi * _smoothstep(0.18, 0.82, t) * 2.0) ** 2
+        lean = 0.15 * accent if high_five else -0.075 * accent
+        _add_armature_quat_delta(arm_obj, spine_name, _rot_xyz(lean, 0, 0))
+        _add_armature_quat_delta(arm_obj, head_name, _rot_xyz(-lean - 0.10 * weight, 0, 0))
+        bpy.context.view_layer.update()
+        for side, upper, lower, hand, tag in (
+            (1, uarm_l_name, larm_l_name, hand_l_name, "L"),
+            (-1, uarm_r_name, larm_r_name, hand_r_name, "R"),
+        ):
+            if high_five and (side > 0) != is_princess:
+                continue
+            pose = arm_obj.pose.bones
+            original = {name: pose[name].rotation_quaternion.copy() for name in (upper, lower, hand)}
+            if high_five:
+                # Pair spacing is 0.76 m. Offset the wrist for palm thickness.
+                wrist = Vector((side * (0.22 - 0.06 * accent), -0.18 - 0.185 * accent, 1.39 + 0.05 * accent))
+                palm_axis = Vector((0, 0, 1))
+                hand_back = Vector((0, 1, 0))
+            else:
+                wrist = pose[upper].head + Vector((side * 0.16, -0.13, 0.16 + 0.17 * accent))
+                palm_axis = Vector((-side * 0.12, -0.25, 1))
+                hand_back = Vector((side, 0, 0))
+            _solve_two_bone_ik_armature(
+                arm_obj, upper, lower, hand, wrist,
+                Vector((side * 0.58, 0.32, -1.0)),
+                Vector((0, 1, 0)), Vector((0, 1, 0)),
+            )
+            middle = arm_obj.data.bones.get(f"J_Bip_{tag}_Middle1")
+            if middle:
+                _set_bone_armature_aim(
+                    arm_obj, hand, middle.head_local - pose[hand].bone.head_local,
+                    Vector((0, 0, 1)), palm_axis, hand_back,
+                )
+                for finger in ("Index", "Middle", "Ring", "Little"):
+                    for joint, angle in enumerate((0.95, 1.18, 0.72), 1):
+                        name = f"J_Bip_{tag}_{finger}{joint}"
+                        if name in pose:
+                            curl = 0.0 if high_five else side * angle
+                            target = _armature_quat_to_bone_local(arm_obj, name, _rot_xyz(0, curl, 0))
+                            pose[name].rotation_quaternion = pose[name].rotation_quaternion.slerp(target, weight)
+            for name, start in original.items():
+                pose[name].rotation_quaternion = start.slerp(pose[name].rotation_quaternion, weight)
+
+    def row_stroke(t: float) -> None:
+        """Seat the rower facing aft. Grip positions follow the oarlocks in src/boat.rs."""
+        bones = arm_obj.data.bones
+        bench = bones[hips_tgt_name].head_local.z - 0.065
+        up = Vector((0, 0, 1))
+        forward = Vector((0, -1, 0))
+        angle = math.tau * t
+        # The hips hinge into the catch, then the back opens before the elbows
+        # draw in. Counter-rotate the head to keep the gaze close to level.
+        lean = 0.12 + 0.42 * math.cos(angle + 0.08)
+        for bone, amount in (
+            (hips_tgt_name, 0.60), (spine_name, 0.28), (chest_name, 0.12),
+            (neck_name, -0.50), (head_name, -0.36),
+        ):
+            _add_armature_quat_delta(arm_obj, bone, _rot_xyz(amount * lean, 0, 0))
+        bpy.context.view_layer.update()
+
+        for side, thigh, shin, foot, toe in (
+            (1, thigh_l_name, shin_l_name, foot_l_name, toe_l_name),
+            (-1, thigh_r_name, shin_r_name, foot_r_name, toe_r_name),
+        ):
+            # Feet rest on the floorboards throughout the drive and recovery.
+            leg = (bones[thigh].head_local - bones[shin].head_local).length
+            leg += (bones[shin].head_local - bones[foot].head_local).length
+            ankle = Vector((0.11 * side, -0.81 * leg, bench - 0.39 + bones[foot].head_local.z))
+            _solve_two_bone_ik_armature(
+                arm_obj, thigh, shin, foot, ankle, Vector((0.02 * side, 0, 1)), forward, forward,
+            )
+            if toe in bones:
+                direction = bones[toe].head_local - bones[foot].head_local
+                _set_bone_armature_aim(arm_obj, foot, direction, up, direction, up)
+
+        # Blender -Y becomes boat-local +Z. The rigid inboard shaft measures
+        # 0.76 m from the lock to the centre of each closed hand.
+        rise = 0.155 + 0.132 * math.sin(angle)
+        sweep = 0.21 * math.cos(angle)
+        reach = math.sqrt(0.76 ** 2 - rise ** 2 - sweep ** 2)
+        for side, upper, lower, hand, tag, socket in (
+            (1, uarm_l_name, larm_l_name, hand_l_name, "L", "Socket_LeftHand"),
+            (-1, uarm_r_name, larm_r_name, hand_r_name, "R", "Socket_RightHand"),
+        ):
+            grip = Vector((side * (0.92 - reach), -0.34 - sweep, bench + 0.15 + rise))
+            shaft = Vector((side * reach, sweep, -rise)).normalized()
+            palm_dir = shaft.cross(up).normalized() * side
+            hand_back = up - shaft * up.dot(shaft)
+            # Solve the wrist from the desired palm contact, accounting for
+            # each rig's own socket offset as the oar feathers.
+            rest_dir = Vector((side, 0, 0))
+            rest_contact = bones[socket].head_local - bones[hand].head_local
+            rotation = _orthonormal_basis_from_axes(palm_dir, hand_back)
+            rotation @= _orthonormal_basis_from_axes(rest_dir, up).transposed()
+            wrist = grip - rotation @ rest_contact
+            _solve_two_bone_ik_armature(
+                arm_obj, upper, lower, hand, wrist, Vector((side * 0.66, 0.65, -0.74)),
+                -forward, -forward,
+            )
+            _set_bone_armature_aim(arm_obj, hand, rest_dir, up, palm_dir, hand_back)
+            for finger in ("Index", "Middle", "Ring", "Little"):
+                for joint, curl in enumerate((0.96, 1.16, 0.82), 1):
+                    name = f"J_Bip_{tag}_{finger}{joint}"
+                    _add_armature_quat_delta(arm_obj, name, _rot_xyz(0, side * curl, 0))
+            _add_armature_quat_delta(arm_obj, f"J_Bip_{tag}_Thumb1", _rot_xyz(-0.2, side * 0.63, -side * 0.5))
+
     def apply_interaction_overlay(logical_key: str, t: float) -> None:
+        if logical_key == "row":
+            row_stroke(t)
+            return
+        if logical_key in ("high_five", "cheer"):
+            paired_gesture(logical_key == "high_five", t)
+            return
         if logical_key == "mount":
             # Symmetric, anatomically accurate equestrian riding pose solved via analytical 2-bone IK
             # directly from clean rest pose (no contrapposto Idle_Loop hip twist!).
@@ -2030,6 +2151,9 @@ def retarget_animation_library(
             ("gift_receive", "Idle_Loop", 40, None),
             ("dance", "Dance_Loop", 24, None),
             ("protect", "Idle_Loop" if is_princess else "Sword_Idle", 32, None),
+            ("high_five", "Idle_Loop", 49, None),
+            ("cheer", "Idle_Loop", 61, None),
+            ("row", "Idle_Loop", 49, None),
         ]
 
     # Disable NLA evaluation while authoring individual actions so previously pushed
@@ -2055,7 +2179,7 @@ def retarget_animation_library(
             t = (fr - 1) / max(1, n_out_frames - 1)
             src_fr = f0 + t * (f1 - f0)
             _pose_reset(arm_obj)
-            if logical_key != "mount":
+            if logical_key not in ("mount", "row"):
                 sample_src_into_target(
                     src_clip_name,
                     src_fr,

@@ -28,8 +28,7 @@ def put(obj,category):
 sizes={'stone':4,'rock':4,'paving':4,'gravel':4,'grass':5,'slate':3,'blue':3,'tile':3,'floor':3,'oak':2}
 sizes.update(dict(plaza=4,marble=3,basalt=4,ochre=3,sage=3,rose=3,linen=2,pine=2,navy=2,timber=2, light=2,shade=2,plaster=3,red=2,copper=2,iron=1,gold=1,bark=2))
 sizes.update({m:info[1] for m,info in surfaces.PBR.items()})
-cutouts={'#50723b':'foliage_oak','#ca8524':'foliage_amber','#ba4920':'foliage_maple','#224831':'foliage_cypress','#df6175':'foliage_flowers',
-         '#354930':'fir','#435838':'spruce','#986332':'larch'}
+cutouts=lib.cutouts
 mats={}
 def linear(s):
     rgb=bytes.fromhex(s.lstrip('#'))
@@ -79,8 +78,49 @@ def section(name):
         if name.startswith(k): return title
     return '05   •   Grounds & mountains'
 
+window_meshes = {}
+
+def window_mesh(name, data):
+    # Repeated windows differ only by their hinge transform. Keep one material
+    # and encode the lead, wood, glass and gilding as per-corner colours.
+    key = tuple((m,tuple((round(x,5),round(y,5),round(z,5)) for x,y,z in pts))
+                for m,pts in data)
+    if key in window_meshes:
+        return window_meshes[key]
+    vertices, faces, colors = {}, [], []
+    for m,points in key:
+        poly = [vertices.setdefault(p,len(vertices)) for p in dict.fromkeys(points)]
+        if len(poly) >= 3:
+            faces.append(poly)
+            colors.extend([linear(lib.palette.get(m,m))] * len(poly))
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([(x*PLAN,y*PLAN,z) for x,y,z in vertices], [], faces)
+    attr = me.color_attributes.new(name='Glazing', type='BYTE_COLOR', domain='CORNER')
+    attr.data.foreach_set('color', np.asarray(colors,dtype=np.float32).reshape(-1))
+    if 'WindowGlass' not in mats:
+        lib.palette['WindowGlass'] = 'ffffff'
+        tree = material('WindowGlass').node_tree
+        vertex = tree.nodes.new('ShaderNodeVertexColor')
+        vertex.layer_name = 'Glazing'
+        bs = tree.nodes.get('Principled BSDF')
+        tree.links.new(vertex.outputs[0],bs.inputs['Base Color'])
+        bs.inputs['Metallic'].default_value = .23
+        bs.inputs['Roughness'].default_value = .31
+    me.materials.append(mats['WindowGlass'])
+    me.validate()
+    me.update()
+    window_meshes[key] = me
+    return me
+
 def object_from_faces(name,data):
     if not data: return
+    if name.startswith('Window_'):
+        me = window_mesh(name,data)
+        obj = put(bpy.data.objects.new(name,me),'07   •   Hinged windows')
+        x,y,z,a,_ = lib.pivots[name]
+        obj.location = (x*PLAN,y*PLAN,z)
+        obj.rotation_euler.z = a
+        return obj
     vertex_ids={}
     faces=[]
     indices=[]
@@ -397,7 +437,6 @@ def mask_leaves():
 
 def main():
     data=world.build()
-    (ROOT/'assets'/'town.json').write_text(json.dumps(data,indent=1))
     print('Built components:',len(lib.parts),'objects',sum(len(p)-2 for f in lib.parts.values() for m,p in f),'triangles',flush=True)
     for name in list(lib.parts):
         object_from_faces(name,lib.parts.pop(name))
@@ -407,16 +446,19 @@ def main():
              export_yup=True, export_animations=False, export_cameras=False, export_lights=False,
              export_apply=True,export_tangents=True,export_image_format='AUTO')
         mask_leaves()
+    (ROOT/'assets'/'town.json').write_text(json.dumps(data,indent=1))
     for obj in list(scene.objects): obj.modifiers.clear()
     studio()
     scene.frame_start=1
     scene.frame_end=144
     for key,(_,_,_,a,sign) in lib.pivots.items():
+        if not sign:
+            continue
         obj=bpy.data.objects[key]
         for f,v in ((1,0),(36,0),(62,1),(104,1),(130,0)):
             obj.rotation_euler.z=a+sign*pi/2*v
             obj.keyframe_insert('rotation_euler',index=2,frame=f)
-    for f,t in [(1,'Closed'),(36,'Open doors'),(62,'Enter'),(104,'Close doors')]:
+    for f,t in [(1,'Closed'),(36,'Open doors and windows'),(62,'Enter'),(104,'Close doors and windows')]:
         scene.timeline_markers.new(t,frame=f)
     rotor=bpy.data.objects['Mill rotor']
     driver=rotor.driver_add('rotation_euler',1).driver

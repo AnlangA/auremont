@@ -1,6 +1,7 @@
 """Potters' village, the Delft Pitcher and the three bottle ovens."""
 from atelier import *
 import atelier
+import stairs
 import garden
 
 AZURE = '#284f91'
@@ -140,11 +141,26 @@ def _inn():
     for x in (-10.24,10.24):
         box(x,8,2.775,.52,16.1,5.55,'stone')
         block(x,8,.52,16.1)
-    # Alpine overhang, carved fascias, whitewash and exposed trusses.
-    box(0,8,7.357,21.6,17.1,3.82,'plaster')
-    box(0,8,10.962,21.6,17.1,3.4,'sage')
-    for z in (5.51,5.83,9.27,12.57):
-        box(0,8,z,22,17.53,.278,'timber')
+    # The tavern stair follows the clear aisle beside the dining tables.
+    # Above it two return flights reach the guest rooms and gabled attic.
+    for x,start,end,base,top in ((8.53,2,11.5,0,5.65),
+                                 (5.8,11.5,5.1,5.65,9.41),
+                                 (3.94,5.1,11.5,9.41,12.71)):
+        stairs.flight(x,start,base,0 if end>start else pi,1.52,abs(end-start),top-base)
+        stairs.slab(0,8,top,21.6,17.1,x,(start+end)/2,1.68,abs(end-start))
+        for side in (-1,1):
+            edge=x+.84*side
+            stairs.rail((edge,start,top),(edge,end,top))
+        stairs.rail((x-.84,start,top),(x+.84,start,top))
+        lights.append((*atelier._world(0,8,top+2.46),710))
+    # The overhanging walls and belt courses only run around the perimeter.
+    for side in (-1,1):
+        for z,h,m in ((7.357,3.82,'plaster'),(10.962,3.4,'sage')):
+            box(10.68*side,8,z,.24,17.1,h,m)
+            box(0,8+8.43*side,z,21.12,.24,h,m)
+        for z in (5.51,5.83,9.27,12.57):
+            box(10.8*side,8,z,.4,17.53,.278,'timber')
+            box(0,8+8.57*side,z,21.2,.39,.278,'timber')
     for j,(u,v) in enumerate(((0,-.55),(10.8,8),(0,16.55),(-10.8,8))):
         with frame(u,v,0,j*pi/2):
             extent=10.7 if j%2==0 else 8.41
@@ -169,19 +185,17 @@ def _inn():
                 box(x,.308,2.718,.446,.491,5.414,'oak')
                 for level in (.382,4.831):
                     box(x,.256,level,.556,.547,.63,'shade')
-    # Internal oak panelling, latticed daylights, and porcelain floor inlays.
+    # Internal oak panelling and porcelain floor inlays.
     for side in (-1,1):
         with frame(side*9.973,8,0,-side*pi/2):
             box(0,0,.674,15.5,.099,1.294,'oak')
             box(0,-.055,1.308,15.63,.147,.139,'pine')
             for j in range(16):
                 box(j-.75*10,-.092,.731,.063,.086,1.12,'timber')
-            for u in (-6.23,-2.07,2.07,6.23):
-                arch(u,-.059,1.642,1.573,2.464,.1,'#c2d5d7')
-                trim(u,-.12,1.642,1.573,2.464,.234,.124,'timber')
-                box(u,-.141,2.84,.051,.086,2.393,'oak')
-                for z in (2.427,3.219): box(u,-.144,z,1.583,.057,.071,'oak')
-                box(u,-.111,1.633,2.193,.323,.126,'pine')
+            for i in range(4):
+                u=(i-1.5)*8.41/2
+                trim(u,-.09,1.41,1.43,2.84,.234,.124,'timber')
+                box(u,-.111,1.347,2.193,.323,.126,'pine')
         for j in range(14):
             box(1.914*side,j*.706+.332,.049,.303,.303,.019,
                 AZURE if j%2 else CELADON,pi/4)
@@ -239,7 +253,7 @@ def _inn():
     # Plastered tavern hall with pendant chandeliers and glazed wares.
     for j in range(4):
         y=2+3.98*j
-        box(0,y,5.277,20.77,.297,.463,'oak')
+        stairs.slab(0,y,5.5085,20.77,.297,8.53,6.75,1.68,9.5,'oak',.463)
         if j<3:
             lights.append((*atelier._world(0,y,3.388),850))
             cyl(0,y,4.789,.046,.905,'iron',6)

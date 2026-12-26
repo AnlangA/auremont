@@ -1,6 +1,7 @@
 """Thermae of the Seven Springs. The drum is open to the central octagonal hall."""
 from atelier import *
 import atelier
+import stairs
 
 JADE = '#29605c'
 BLUE = '#194761'
@@ -113,21 +114,20 @@ def _rotunda():
             with frame(0,0,0,(i+.5)*tau/16):
                 window(0,-6.334,10.03,1.05,2.12)
                 with frame(0,-6.04,0,pi):
-                    arch(0,.012,10.1,1.08,2.13,.11,'glow',8)
                     trim(0,-.032,10.1,1.08,2.13,.15,.11,'gold',8)
-                    box(0,-.11,11.1,.066,.1,2.05,'timber')
         _cupola(6.44,13.13,6.18,True)
 
 
 def _glass(x):
     with frame(x,0):
-        arch(0,-.014,2.28,2.77,4.09,.096,'glass',10)
         trim(0,-.107,2.28,2.78,4.09,.28,.167,'light',10)
         box(0,-.154,2.18,3.4,.336,.2,'shade')
-        for j in (-1,0,1):
-            arch(j*.856,-.081,2.42,.74,3.48 if not j else 3.11,.06,SKY,6)
-        for h in (3.18,4.08,4.95):
-            box(0,-.134,h,2.53,.06,.051,'gold')
+        with sash(0,-.014,2.28,2.77,4.09,arched=True):
+            arch(0,-.014,2.28,2.77,4.09,.096,'glass',10)
+            for j in (-1,0,1):
+                arch(j*.856,-.081,2.42,.74,3.48 if not j else 3.11,.06,SKY,6)
+            for h in (3.18,4.08,4.95):
+                box(0,-.134,h,2.53,.06,.051,'gold')
 
 
 def _frieze(width,opening=0):
@@ -295,7 +295,9 @@ def _interior():
                 box(x,0,8.02,4.76,.63,.5,JADE)
         _pool(s*11.32)
         with frame(s*15.5,1.2,0,-s*pi/2):
-            for j in range(-2,3): _glass(j*3.94)
+            for j in range(-2,3):
+                trim(j*3.97,-.107,2.28,2.78,4.09,.28,.167,'light',10)
+                box(j*3.97,-.154,2.18,3.4,.336,.2,'shade')
         for y in (-6.83,9.31):
             box(s*11.26,y,.51,4.74,.863,.187,'light')
             for dx in (-1.81,1.81): box(s*11.26+dx,y,.26,.35,.56,.431,JADE)
@@ -347,6 +349,19 @@ def _courtyard():
                     _jet(.616,1.084,.812,.217)
 
 
+def _spring_gallery():
+    # Keep the fountain and the south approach to the pools unobstructed.
+    z = 4.85
+    stairs.gallery(0, 9.43, z, 13.35, 2.14, 'marble')
+    stairs.rail((-3.71, 8.36, z), (3.71, 8.36, z))
+    box(0, 8.36, z-.16, 13.35, .23, .18, JADE)
+    box(0, 8.23, z-.11, 13.35, .042, .043, 'gold')
+    for side in (-1, 1):
+        stairs.flight(side*4.56, .96, 0, 0, 1.7, 7.4, z, 'marble')
+        stairs.rail((5.41*side, 8.36, z), (6.62*side, 8.36, z))
+        stairs.rail((6.62*side, 8.36, z), (6.62*side, 10.5, z))
+        _pillar(side*6.16, 8.72, z-.15, .21)
+
 def build():
     group('District • Seven Springs')
     _shell()
@@ -354,3 +369,4 @@ def build():
     _courtyard()
     group('District • Seven Springs interior')
     _interior()
+    _spring_gallery()

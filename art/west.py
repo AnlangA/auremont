@@ -215,12 +215,12 @@ def _rotunda():
                     beam((r,0,z),(rr,0,zz),.113,'gold',6)
         for i in range(12):
             with frame(0,0,0,tau*(i+.5)/12):
-                with frame(0,-6.86,0):
+                with frame(0,-7.28,0):
                     window(0,0,9.58,1.27,2.41)
                     bar((-.92,-.14,11.66),(0,-.14,12.63),.14,.21,'light')
                     bar((.92,-.14,11.66),(0,-.14,12.63),.14,.21,'light')
         cyl(0,0,17.04,1.95,.36,'light',16)
-        cyl(0,0,18.32,1.52,2.26,'glass',16)
+        lantern_glazing(18.32,1.52,2.26)
         for i in range(8):
             a=tau*i/8
             cyl(1.5*cos(a),1.5*sin(a),18.26,.15,2.35,'light',8)

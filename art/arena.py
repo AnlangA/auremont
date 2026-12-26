@@ -1,6 +1,7 @@
 """Sun and Stag lists. West to east runs the sand tilt, open at both ends."""
 from atelier import *
 import atelier
+import stairs
 
 AZURE = '#1b4f79'
 CLARET = '#8e1e30'
@@ -121,23 +122,33 @@ def gallery(col):
     box(0,0,.47,11.38,5.26,.922,'stone')
     box(0,0,.92,11.48,5.34,.18,'light')
     box(0,0,1.054,11.36,5.31,.15,'floor')
+    # Enter from the promenade, then walk down the aisle to the front row.
+    # The two flights share a landing clear of the canopy bracing.
+    lower = 1.129
+    upper = 1.1 + 4*.369 + .0415
+    stairs.flight(0,6.81,0,pi,1.66,4.14,upper)
+    stairs.flight(0,-1.49,lower,0,1.66,2.98,upper-lower,rails=())
+    stairs.gallery(0,2.08,upper,1.66,1.18)
     for j in range(5):
         y=-2.125+j*.987
         z=1.1+j*.369
-        if j>0:
-            box(0,y,z-(z-1.05)/2,10.96,1.002,z-1.05,'timber')
-            box(0,y,z,11,.993,.083,'floor')
         for side in (-1,1):
-            x=side*2.918
-            for i in (-2.03,0,2.03):
+            if j>0:
+                box(side*3.155,y,z-(z-1.05)/2,4.65,1.002,z-1.05,'timber')
+                box(side*3.165,y,z,4.67,.993,.083,'floor')
+            x=side*3.06
+            for i in (-1.85,0,1.85):
                 box(x+i,y,z+.21,.15,.33,.391,'timber')
-            box(x,y,z+.46,4.686,.423,.137,'oak')
-            box(x,y+.24,z+.66,4.686,.112,.23,'timber')
-        if j: box(0,y-.258,z-.158,.924,.489,.26,'oak')
+            box(x,y,z+.46,4.363,.423,.137,'oak')
+            box(x,y+.24,z+.66,4.363,.112,.23,'timber')
     for z in (1.19,1.66,2.07):
         box(0,-2.51,z,11.29,.131,.124,'oak')
     for x in (-5.5,0,5.5):
         for y,h in ((-2.5,4.72),(2.5,5.65)):
+            if x==0:
+                for side in (-1,1):
+                    post(side*1.04,y,h)
+                continue
             post(x,y,h)
             for sign in (-1,1):
                 if abs(x+sign)>5.5:continue
@@ -145,10 +156,12 @@ def gallery(col):
         if x!=0:
             bar((x,-2.49,1.942),(x,2.49,3.69),.125,.14,'oak')
             bar((x,-2.49,4.68),(x,2.49,5.61),.18,.157,'timber')
-        lantern(x,-2.773,3.12)
+        if x:
+            lantern(x,-2.773,3.12)
     for x in (-2.75,2.75):
         for k in [-1,1]:
-            bar((x+k*2.72,2.5,1.19),(x-k*2.72,2.5,5.5),.138,.147,'timber')
+            centre = copysign(3.27,x)
+            bar((centre+k*2.2,2.5,1.19),(centre-k*2.2,2.5,5.5),.138,.147,'timber')
         for y,h in ((-2.49,4.715),(2.49,5.654)):
             box(x,y,h,5.46,.224,.18,'timber')
         pennant(x,-2.62,2.078,1.18,1.646,col)
@@ -173,6 +186,7 @@ def pavilion():
     box(0,0,.725,8.91,5.98,1.44,'stone')
     box(0,0,1.47,9.05,6.12,.215,'light')
     box(0,0,1.63,8.93,6,.121,'floor')
+    stairs.flight(0,5.75,0,pi,2.12,2.75,1.69,'light')
     box(0,-.12,1.711,3.03,5.61,.045,'red')
     for x in (-4.19,4.19):
         for y in (-2.72,2.72):
@@ -206,14 +220,16 @@ def pavilion():
     for y in (-2.697,2.697):
         box(0,y,6.581,8.64,.24,.273,'timber')
     for x in range(-4,5):
-        cyl(x,2.755,4.089,.094,4.81,'gold',8)
+        if abs(x)>=2:
+            cyl(x,2.755,4.089,.094,4.81,'gold',8)
     for j in range(32):
         x=-4.192+j*.262
-        face([(x,2.74,1.702),(x+.263,2.74,1.702),
+        hem = 4.49 if 11<=j<21 else 1.702
+        face([(x,2.74,hem),(x+.263,2.74,hem),
               (x+.263,2.74+.08*(-1)**j,6.643),(x,2.74-.08*(-1)**j,6.643)],
              [CLARET,'red'][j%2])
     with frame(0,2.643,0,pi):
-        escutcheon(0,-.315,4.47,2.803,'navy')
+        escutcheon(0,-.315,5.285,1.97,'navy')
     # Raised audience seat.
     box(0,.59,1.834,3.04,2.478,.211,'oak')
     box(0,.514,2.267,1.789,1.596,.7,'timber')

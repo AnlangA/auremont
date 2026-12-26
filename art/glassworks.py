@@ -1,6 +1,7 @@
 """The Murano court. Furnace, glassblowing benches, glass market and artist gardens."""
 from atelier import *
 import atelier, garden
+import stairs
 
 RUBY,JADE,BLUE,SKY,PLUM,PEARL='#9d233c','#138578','#295798','#55c1cb','#813e74','#bfebdf'
 GLASS=[BLUE,JADE,RUBY,PLUM,SKY,PEARL]
@@ -36,24 +37,25 @@ def _pane(x,y,z,w,h,seed):
         pts=[(-radius,0),(radius,0),(radius,rise),(radius*.89,rise+w*.20),
              (radius*.55,rise+w*.47),(0,h),(-radius*.55,rise+w*.47),
              (-radius*.89,rise+w*.2),(-radius,rise)]
-        solid(pts,-.061,.025,'glass')
         for k,(u,v) in enumerate(pts):
             a,b=pts[k-1]
             bar((u,-.094,v),(a,-.094,b),.158,.17,'light')
         box(0,-.2,-.066,w+.58,.44,.162,'shade')
-        for i in range(3):
-            q=(i-1)*w*.31
-            box(q,-.094,rise/2,w*.291,.021,rise-.11,GLASS[(seed+i)%5])
-            for j in range(4):
-                a,b=q,(j+.5)*rise/4
-                face([(a-w*.14,-.116,b),(a,-.116,b-rise*.119),
-                      (a+w*.14,-.116,b),(a,-.116,b+rise*.119)],GLASS[(seed+i+j+2)%6] if j!=3 else 'glow')
-            if i!=2: box(q+w*.155,-.15,rise/2,.047,.149,rise,GOLD)
-        box(0,-.102,rise,w,.102,.119,'light')
-        for i in range(5):
-            p0,p1=pts[i+2],pts[i+3]
-            face([(0,-.106,rise),(p0[0]*.92,-.106,p0[1]),(p1[0]*.92,-.106,p1[1])],
-                 GLASS[(seed+i+1)%6] if i%2 else GOLD)
+        with sash(0,-.06,0,w,h,opening=rise):
+            solid(pts,-.061,.025,'glass')
+            for i in range(3):
+                q=(i-1)*w*.31
+                box(q,-.094,rise/2,w*.291,.021,rise-.11,GLASS[(seed+i)%5])
+                for j in range(4):
+                    a,b=q,(j+.5)*rise/4
+                    face([(a-w*.14,-.116,b),(a,-.116,b-rise*.119),
+                          (a+w*.14,-.116,b),(a,-.116,b+rise*.119)],GLASS[(seed+i+j+2)%6] if j!=3 else 'glow')
+                if i!=2: box(q+w*.155,-.15,rise/2,.047,.149,rise,GOLD)
+            box(0,-.102,rise,w,.102,.119,'light')
+            for i in range(5):
+                p0,p1=pts[i+2],pts[i+3]
+                face([(0,-.106,rise),(p0[0]*.92,-.106,p0[1]),(p1[0]*.92,-.106,p1[1])],
+                     GLASS[(seed+i+1)%6] if i%2 else GOLD)
         solid([(0,h+.354),(-.143,h+.102),(0,h-.05),(.143,h+.102)],-.173,-.08,'gold')
 
 
@@ -61,16 +63,17 @@ def _rose(x,y,z,r):
     with frame(x,y,z):
         beam((0,.06,0),(0,-.09,0),r+.213,'light',32)
         beam((0,-.09,0),(0,-.13,0),r,GOLD,32)
-        beam((0,-.132,0),(0,-.19,0),r*.944,'glass',32)
-        for j in range(16):
-            a=j*pi/8
-            def p(d,t,k=-.22):return (r*d*cos(a+t),k,r*d*sin(a+t))
-            face([p(.123,0),p(.51,-.164),p(.899,0),p(.51,.164)],GLASS[j%3])
-            face([p(.32,0,-.225),p(.533,-.097,-.225),p(.73,0,-.225),p(.533,.097,-.225)],'glow' if j%2 else PEARL)
-            beam(p(.238,.192),p(.954,.192),.028,GOLD,5)
-        beam((0,-.20,0),(0,-.24,0),r*.235,GOLD,16)
-        beam((0,-.242,0),(0,-.265,0),r*.19,RUBY,16)
-        ball(0,-.279,0,r*.12,.074,r*.12,'glow',10)
+        with sash(0,-.16,-r*.944,1.888*r,1.888*r,round_pane=True):
+            beam((0,-.132,0),(0,-.19,0),r*.944,'glass',32)
+            for j in range(16):
+                a=j*pi/8
+                def p(d,t,k=-.22):return (r*d*cos(a+t),k,r*d*sin(a+t))
+                face([p(.123,0),p(.51,-.164),p(.899,0),p(.51,.164)],GLASS[j%3])
+                face([p(.32,0,-.225),p(.533,-.097,-.225),p(.73,0,-.225),p(.533,.097,-.225)],'glow' if j%2 else PEARL)
+                beam(p(.238,.192),p(.954,.192),.028,GOLD,5)
+            beam((0,-.20,0),(0,-.24,0),r*.235,GOLD,16)
+            beam((0,-.242,0),(0,-.265,0),r*.19,RUBY,16)
+            ball(0,-.279,0,r*.12,.074,r*.12,'glow',10)
 
 
 def _kiln(x,y,height):
@@ -137,7 +140,8 @@ def _hall():
             box(0,0,.515,22.8,.493,1.013,'shade')
             box(0,0,9.711,22.856,.644,.482,'light')
         with frame(s*12.87,0,0,-s*pi/2):
-            for i in (-2,0,2):_pane(i*3.91,0,2.46,2.451,5.32,i+2)
+            for i in range(-2,3):
+                box(i*3.91,-.2,2.334,2.854,.44,.162,'shade')
     for y in (-11.54,11.55):
         box(0,y,9.71,27.61,.63,.69,'shade')
         box(0,y,9.94,27.91,.69,.245,'light')
@@ -167,8 +171,10 @@ def _hall():
                 solid([(s*13.73,9.751),(s*13.73,10.24),(s*4.66,13.599),(s*2.79,13.599),(s*2.79,9.751)],
                       sy*11.278,sy*11.347,'rose')
                 for k in (6,8.1,10.2):
-                    beam((s*k,sy*11.413,11.091),(s*k,sy*11.471,11.091),.514,'glass',12)
-                    beam((s*k,sy*11.474,11.091),(s*k,sy*11.498,11.091),.307,'copper',8)
+                    with frame(s*k,sy*11.442,11.091,pi if sy>0 else 0):
+                        with sash(0,0,-.514,1.028,1.028,round_pane=True):
+                            beam((0,.029,0),(0,-.029,0),.514,'glass',12)
+                            beam((0,-.032,0),(0,-.056,0),.307,'copper',8)
             bar((0,0,16.81),(s*6.05,0,9.974),.354,22.821,'tile')
             for j in range(-5,6):
                 bar((s*13.948,j*2.15,10.379),(s*4.764,j*2.15,13.831),.073,.073,'copper')
@@ -179,6 +185,15 @@ def _hall():
             ball(0,y,18.88,.264,.264,.524,GOLD)
     group('March • Gallery of the furnaces')
     box(0,0,.009,25.823,21.46,.046,'floor')
+    # Upper display rooms face the paired street windows above the benches.
+    for side in (-1,1):
+        stairs.flight(10.13*side,3.4,0,pi,1.54,8.28,4.98)
+        stairs.gallery(7.9*side,-7.72,4.98,9.84,5.68)
+        stairs.rail((2.98*side,-10.56,4.98),(2.98*side,-4.88,4.98))
+        stairs.rail((2.98*side,-4.88,4.98),(9.36*side,-4.88,4.98))
+        stairs.rail((10.9*side,-4.88,4.98),(12.82*side,-4.88,4.98))
+        for x in (3.17,6.4,9.11):
+            box(side*x,-5.02,2.42,.24,.24,4.84,'oak')
     for x in (-1.8,1.8):
         box(x,-1.6,.036,.128,17.925,.012,'copper')
     for j in range(-2,3):

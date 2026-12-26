@@ -1,6 +1,7 @@
 """The Chapter of the White Hart, a forest commandery and its processional way."""
 from atelier import *
 import atelier
+import stairs
 from woodland import fir
 
 IVORY='#f1dfaf'
@@ -58,20 +59,21 @@ def _spire(x,y,z,r):
 
 
 def _glass(x,z,w,h):
-    arch(x,-.021,z,w,h,.078,'glass',10)
     trim(x,-.066,z,w,h,.258,.163,'light',10)
     box(x,-.08,z-.085,w+.57,.37,.167,'shade')
-    for j in (-1,1):
-        arch(x+j*w*.24,-.083,z+.11,w*.41,h-w*.458,.077,'glow' if j<0 else IVORY,8)
-        box(x+j*w*.24,-.151,z+h*.408,.058,.079,h*.772,'iron')
-    for j in range(1,5):
-        box(x,-.154,z+j*h*.157,w,.058,.069,'iron')
-    with frame(x,-.108,z+h-w*.295):
-        r=.194*w
-        for i in range(8):
-            a=i*pi/4
-            beam((0,0,0),(r*cos(a),0,r*sin(a)),r*.245,'gold',4,.034)
-        ball(0,-.055,0,.114*w,.054,.114*w,'red',8)
+    with sash(x,-.021,z,w,h,arched=True):
+        arch(x,-.021,z,w,h,.078,'glass',10)
+        for j in (-1,1):
+            arch(x+j*w*.24,-.083,z+.11,w*.41,h-w*.458,.077,'glow' if j<0 else IVORY,8)
+            box(x+j*w*.24,-.151,z+h*.408,.058,.079,h*.772,'iron')
+        for j in range(1,5):
+            box(x,-.154,z+j*h*.157,w,.058,.069,'iron')
+        with frame(x,-.108,z+h-w*.295):
+            r=.194*w
+            for i in range(8):
+                a=i*pi/4
+                beam((0,0,0),(r*cos(a),0,r*sin(a)),r*.245,'gold',4,.034)
+            ball(0,-.055,0,.114*w,.054,.114*w,'red',8)
 
 
 def _exterior():
@@ -114,7 +116,8 @@ def _exterior():
             cyl(t*12.26,-.391,v,1.982,.249,'shade',8)
         _spire(t*12.26,-.391,14.48,1.752)
         banner(t*12.26,-2.22,11.34,1.689,4.52)
-        for i in range(3): _glass(t*(4.23+2.48*i),2.45,1.477,5.91)
+        with frame(0,-.355):
+            for i in range(3): _glass(t*(4.23+2.48*i),2.45,1.477,5.91)
         _antlers(6.717*t,-.46,9.11,.847)
         lantern(t*2.746,-.755,2.68)
         box(t*2.746,-.49,2.68,.309,.677,.112,'iron')
@@ -129,15 +132,17 @@ def _exterior():
                 banner(t*5.5,-.675,14.746,1.241,3.1)
             box(0,-.399,11.58,24.29,.573,.511,'timber')
             _badge(0,-.425,14.712,2.982,'navy')
-            _glass(0,7.104,2.319,3.561)
-            if d:
-                for t in (-1,1):
-                    for i in range(4): _glass(t*(3.387+2.617*i),2.24,1.713,6.516)
+            with frame(0,-.355):
+                _glass(0,7.104,2.319,3.561)
+                if d:
+                    for t in (-1,1):
+                        for i in range(4): _glass(t*(3.387+2.617*i),2.24,1.713,6.516)
     for y in (8.,31.):
         cyl(0,y,21.47,2.22,3.62,'timber',8)
         for i in range(8):
             with frame(0,y,0,i*pi/4):
-                arch(0,-2.123,21.38,.969,1.7,.061,'glow',6)
+                with sash(0,-2.123,21.38,.969,1.7,arched=True):
+                    arch(0,-2.123,21.38,.969,1.7,.061,'glow',6)
         _spire(0,y,23.156,2.296)
         flag(0,y,34.24,1.27)
 
@@ -226,6 +231,7 @@ def _hearth():
 
 
 def _hall():
+    stairs.tribune(4.58, 6.54, 22.71, 3.03, 10.02, 1.99, 10.35)
     box(0,19.5,.048,5.089,36.997,.041,'navy')
     for t in (-1,1):
         box(t*2.294,19.5,.071,.087,36.713,.017,'gold')
@@ -236,7 +242,8 @@ def _hall():
                 box(j*2.89,-.104,1.08,.088,.163,2.097,'timber')
             for j in range(6):
                 u=-15+j*6
-                _glass(u,3.172,2.315,5.741)
+                trim(u,-.066,3.3,2.17,5.574,.258,.163,'light',10)
+                box(u,-.08,3.215,2.74,.37,.167,'shade')
                 if j%2: _antlers(u,-.31,2.54,.693)
                 else: _badge(u,-.223,1.43,.656,'navy')
             for j in range(7):

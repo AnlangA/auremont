@@ -1,6 +1,6 @@
 //! Narrow-phase collision against the rendered castle itself.
 //! Static GLB triangles are baked to Bevy world space once and partitioned
-//! off the main thread. Door leaves and the mill keep a local-space BVH.
+//! off the main thread. Door leaves, casements and the mill keep local-space BVHs.
 use bevy::{
     gltf::GltfMaterialName,
     math::Affine3A,
@@ -35,7 +35,7 @@ pub struct Hit {
 pub struct Surface {
     pub ready: bool,
     fixed: Vec<Tree>,
-    moving: Vec<Moving>,
+    moving: MovingGrid,
 }
 
 impl Surface {
@@ -70,7 +70,7 @@ impl Surface {
                 return false;
             }
         }
-        for object in &self.moving {
+        for object in self.moving.candidates(region) {
             if object.bounds.overlaps(region)
                 && object.tree.touches(
                     0,
@@ -97,7 +97,12 @@ impl Surface {
         for tree in &self.fixed {
             tree.trace(0, &ray, &mut limit, &mut result);
         }
-        for object in &self.moving {
+        let end = ray.origin + ray.dir * limit;
+        let region = Bounds {
+            lo: ray.origin.min(end),
+            hi: ray.origin.max(end),
+        };
+        for object in self.moving.candidates(region) {
             if !object.bounds.intersects(&ray, limit) {
                 continue;
             }
@@ -119,8 +124,10 @@ impl Surface {
     }
 }
 
+#[derive(Component)]
+struct Articulated;
+
 struct Moving {
-    entity: Entity,
     pose: Affine3A,
     inverse: Affine3A,
     bounds: Bounds,
@@ -128,9 +135,8 @@ struct Moving {
 }
 
 impl Moving {
-    fn new(entity: Entity, tree: Tree, pose: Affine3A) -> Self {
+    fn new(tree: Tree, pose: Affine3A) -> Self {
         Self {
-            entity,
             pose,
             inverse: pose.inverse(),
             bounds: tree.nodes[0].bounds.transformed(pose),
@@ -139,14 +145,99 @@ impl Moving {
     }
 }
 
+// Index the current footprint, including the tips of long mill blades. Most
+// camera and movement sweeps only visit one or two cells, even in dense wards.
+#[derive(Default)]
+struct MovingGrid {
+    objects: HashMap<Entity, Moving>,
+    cells: HashMap<IVec2, Vec<Entity>>,
+}
+
+fn cell_range(bounds: Bounds) -> (IVec2, IVec2) {
+    let padding = Vec2::splat(0.0001);
+    let lo = ((bounds.lo.xz() - padding) / 8.).floor().as_ivec2();
+    let hi = ((bounds.hi.xz() + padding) / 8.).floor().as_ivec2();
+    (lo, hi)
+}
+
+fn grid_cells((lo, hi): (IVec2, IVec2)) -> impl Iterator<Item = IVec2> {
+    (lo.y..=hi.y).flat_map(move |y| (lo.x..=hi.x).map(move |x| IVec2::new(x, y)))
+}
+
+impl MovingGrid {
+    fn add(&mut self, entity: Entity, mut tris: Vec<Triangle>, pose: Affine3A) {
+        // Material primitives for a single hinge may arrive in separate batches.
+        if let Some(previous) = self.objects.remove(&entity) {
+            self.remove_cells(entity, previous.bounds);
+            tris.extend(previous.tree.tris);
+        }
+        let object = Moving::new(Tree::build(tris), pose);
+        self.add_cells(entity, object.bounds);
+        self.objects.insert(entity, object);
+    }
+
+    fn set_pose(&mut self, entity: Entity, pose: Affine3A) {
+        let Some(object) = self.objects.get_mut(&entity) else {
+            return;
+        };
+        if object.pose == pose {
+            return;
+        }
+        let previous = object.bounds;
+        object.pose = pose;
+        object.inverse = pose.inverse();
+        let current = object.tree.nodes[0].bounds.transformed(pose);
+        object.bounds = current;
+        if cell_range(previous) != cell_range(current) {
+            self.remove_cells(entity, previous);
+            self.add_cells(entity, current);
+        }
+    }
+
+    fn add_cells(&mut self, entity: Entity, bounds: Bounds) {
+        for cell in grid_cells(cell_range(bounds)) {
+            self.cells.entry(cell).or_default().push(entity);
+        }
+    }
+
+    fn remove_cells(&mut self, entity: Entity, bounds: Bounds) {
+        for cell in grid_cells(cell_range(bounds)) {
+            let ids = self.cells.get_mut(&cell).unwrap();
+            ids.retain(|&id| id != entity);
+            if ids.is_empty() {
+                self.cells.remove(&cell);
+            }
+        }
+    }
+
+    fn candidates(&self, region: Bounds) -> impl Iterator<Item = &Moving> {
+        let (lo, hi) = cell_range(region);
+        // Avoid walking a huge rectangle for long diagonal or infinite rays.
+        let scan = !region.lo.is_finite()
+            || !region.hi.is_finite()
+            || (hi.as_i64vec2() - lo.as_i64vec2()).max_element() >= 8;
+        let all = scan.then(|| self.objects.values()).into_iter().flatten();
+        let nearby = (!scan)
+            .then_some((lo, hi))
+            .into_iter()
+            .flat_map(grid_cells)
+            .filter_map(|cell| self.cells.get(&cell))
+            .flatten()
+            .map(|id| &self.objects[id]);
+        all.chain(nearby)
+    }
+}
+
 // Chunks allow building to overlap the initial mesh upload and bound peak
 // scratch space. A scene can arrive in several Bevy command batches.
 fn index_scene(
+    mut commands: Commands,
     primitives: Query<
         (&Mesh3d, &GltfMaterialName, &GlobalTransform, &Parent),
         Added<GltfMaterialName>,
     >,
-    nodes: Query<(&Name, Ref<GlobalTransform>)>,
+    nodes: Query<(&Name, &GlobalTransform)>,
+    changed: Query<(Entity, &GlobalTransform), (With<Articulated>, Changed<GlobalTransform>)>,
     meshes: Res<Assets<Mesh>>,
     mut surface: ResMut<Surface>,
     mut pending: Local<Vec<Task<Tree>>>,
@@ -159,7 +250,10 @@ fn index_scene(
         let Ok((name, pose)) = nodes.get(parent.get()) else {
             continue;
         };
-        if name.starts_with("Alps |") || name.as_str() == "Lac des Aigles" {
+        if name.starts_with("Alps |")
+            || name.as_str() == "Lac des Aigles"
+            || name.starts_with("Skiff_")
+        {
             continue;
         }
         let material = match label.0.as_str() {
@@ -174,7 +268,10 @@ fn index_scene(
             continue;
         };
         let Ok(tris) = mesh.triangles() else { continue };
-        let (target, space) = if name.starts_with("Door_") || name.as_str() == "Mill rotor" {
+        let (target, space) = if name.starts_with("Door_")
+            || name.starts_with("Window_W")
+            || name.as_str() == "Mill rotor"
+        {
             (
                 moving.entry(parent.get()).or_default(),
                 pose.affine().inverse() * transform.affine(),
@@ -199,9 +296,8 @@ fn index_scene(
     for (entity, tris) in moving {
         if !tris.is_empty() {
             if let Ok((_, pose)) = nodes.get(entity) {
-                surface
-                    .moving
-                    .push(Moving::new(entity, Tree::build(tris), pose.affine()));
+                surface.moving.add(entity, tris, pose.affine());
+                commands.entity(entity).insert(Articulated);
             }
         }
     }
@@ -210,22 +306,18 @@ fn index_scene(
             surface.fixed.push(block_on(pending.swap_remove(i)));
         }
     }
-    let done = pending.is_empty() && (!surface.fixed.is_empty() || !surface.moving.is_empty());
+    let done =
+        pending.is_empty() && (!surface.fixed.is_empty() || !surface.moving.objects.is_empty());
     if done && !surface.ready {
         let count: usize = surface.fixed.iter().map(|tree| tree.tris.len()).sum();
         info!(
             "Indexed {count} static triangles and {} articulated objects",
-            surface.moving.len()
+            surface.moving.objects.len()
         );
     }
     surface.ready = done;
-    for object in &mut surface.moving {
-        if let Ok((_, pose)) = nodes.get(object.entity) {
-            if pose.is_changed() {
-                let tree = std::mem::take(&mut object.tree);
-                *object = Moving::new(object.entity, tree, pose.affine());
-            }
-        }
+    for (entity, pose) in &changed {
+        surface.moving.set_pose(entity, pose.affine());
     }
 }
 
@@ -595,11 +687,9 @@ mod tests {
             Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
             Vec3::X * 7.,
         );
-        world.moving.push(Moving::new(
-            Entity::PLACEHOLDER,
-            Tree::build(vec![panel(0., 1)]),
-            transform,
-        ));
+        world
+            .moving
+            .add(Entity::PLACEHOLDER, vec![panel(0., 1)], transform);
         let h = world.cast(Vec3::ZERO, Vec3::X, 8.).unwrap();
         assert!(h.point.distance(Vec3::X * 7.) < 0.00001);
         assert!(h.normal.distance(-Vec3::X) < 0.00001);
@@ -613,6 +703,45 @@ mod tests {
 
     #[test]
     fn opening_a_hinged_panel_removes_the_original_hit() {
+        for name in ["Door_Test_L", "Window_W2134", "Mill rotor"] {
+            check_hinge(name);
+        }
+    }
+
+    #[test]
+    fn moving_grid_covers_crossings_without_visiting_distant_hinges() {
+        let mut world = Surface {
+            ready: true,
+            ..default()
+        };
+        for i in 0..128 {
+            world.moving.add(
+                Entity::from_raw(i),
+                vec![panel(0., 1)],
+                Affine3A::from_translation(Vec3::new(24. * i as f32, 0., 2.)),
+            );
+        }
+        let local = Bounds {
+            lo: Vec3::new(0.2, 0., 1.),
+            hi: Vec3::new(1., 1., 2.),
+        };
+        assert_eq!(world.moving.candidates(local).count(), 1);
+        world.moving.set_pose(
+            Entity::from_raw(0),
+            Affine3A::from_translation(Vec3::new(-8., 0., -80.)),
+        );
+        assert_eq!(world.moving.candidates(local).count(), 0);
+        let hit = Vec3::new(-8., 0., -80.);
+        assert!(world.overlaps_sphere(hit + Vec3::X * 0.2, 0.05));
+        assert!(world.overlaps_sphere(hit - Vec3::X * 0.2, 0.05));
+        for range in [1., 120., f32::INFINITY] {
+            let eye = hit + Vec3::Z * range.min(100.);
+            assert_eq!(world.cast(eye, Vec3::NEG_Z, range).unwrap().point, hit);
+            assert!(!world.clear_segment(eye, hit, 0.1));
+        }
+    }
+
+    fn check_hinge(name: &'static str) {
         use bevy::{
             asset::RenderAssetUsages,
             render::mesh::{Indices, PrimitiveTopology},
@@ -632,7 +761,7 @@ mod tests {
         let mesh = app.world_mut().resource_mut::<Assets<Mesh>>().add(panel);
         let hinge = app
             .world_mut()
-            .spawn((Name::new("Door_Test_L"), Transform::from_xyz(0., 0., -2.)))
+            .spawn((Name::new(name), Transform::from_xyz(0., 0., -2.)))
             .id();
         app.world_mut()
             .spawn((Mesh3d(mesh), GltfMaterialName("oak".to_owned())))

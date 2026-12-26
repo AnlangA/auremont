@@ -297,6 +297,8 @@ name = "auremont-server"
 version = "0.1.0"
 dependencies = [
  "auremont-proto",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

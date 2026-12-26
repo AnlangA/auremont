@@ -1,6 +1,7 @@
 """The Horologium, a Brabantine guild belfry and clockmakers' workshop."""
 from atelier import *
 import atelier
+import stairs
 
 BRONZE='#946032'
 PEARL='#f2dfb4'
@@ -94,12 +95,16 @@ def lancet(x,y,z,w,h):
     u=w*.5
     a=[(-u,0),(u,0),(u,h-.73*w),(.408*w,h-.43*w),(.206*w,h-.17*w),
        (0,h),(-.206*w,h-.17*w),(-.408*w,h-.43*w),(-u,h-.73*w)]
-    solid([(x+i*1.24,z+j*1.05) for i,j in a],y-.11,y+.035,'light')
-    solid([(x+i,z+j) for i,j in a],y-.139,y-.096,'glass')
-    box(x,y-.156,z+.39*h,.066,.075,.78*h,'gold')
-    box(x,y-.162,z+h*.583,w,.074,.071,'gold')
-    for k in (-1,1):
-        bar((x,y-.139,z+.78*h),(x+k*.435*w,y-.139,z+.62*h),.068,.05,'light')
+    outer=[(x+i*1.24,z+j*1.05) for i,j in a]
+    inner=[(x+i,z+j) for i,j in a]
+    # Begin and end at the sill so the carved surround has no backing panel.
+    solid(outer[1:]+outer[:1]+inner[:1]+inner[:0:-1],y-.11,y+.035,'light')
+    with sash(x,y-.12,z,w,h,opening=h-.73*w):
+        solid(inner,y-.139,y-.096,'glass')
+        box(x,y-.156,z+.39*h,.066,.075,.78*h,'gold')
+        box(x,y-.162,z+h*.583,w,.074,.071,'gold')
+        for k in (-1,1):
+            bar((x,y-.139,z+.78*h),(x+k*.435*w,y-.139,z+.62*h),.068,.05,'light')
     box(x,y-.071,z-.09,w*1.38,.33,.168,'shade')
 
 
@@ -122,7 +127,8 @@ def crown():
             needle(x,y,35.55,1.12,9.9)
     for z,d,h,m in [(31.69,12.8,.28,'shade'),(32.04,13.4,.407,'light'),
                     (32.39,13.12,.294,'copper'),(33.36,13.13,.178,'light')]:
-        if z<33: box(0,0,z,d,d,h,m)
+        if z<33:
+            stairs.slab(0,0,z+h/2,d,d,4.1,0,1.86,6.8,m,h)
         else:
             for i in range(4):
                 with frame(0,0,0,i*pi/2):
@@ -130,7 +136,7 @@ def crown():
                     for j in range(-8,9): box(j*.596,-6.4,32.89,.128,.152,.84,'stone')
     for k in range(8):
         with frame(0,0,0,(k+.5)*pi/4):
-            x=4.28
+            x=5.87
             cyl(x,0,35.77,.393,6.61,'stone',8,.307)
             for h in (32.82,37.77,38.71): cyl(x,0,h,.486,.24,'light',8)
             beam((x,0,36.61),(3.02,0,39.68),.13,'oak')
@@ -165,7 +171,7 @@ def external():
     for x,y,w,d in [(0,6.7,30,.6),(-14.7,0,.6,13),(14.7,0,.6,13)]:
         box(x,y,4.3,w,d,8.6,'stone')
         block(x,y,w,d)
-    box(0,0,8.59,30.37,14.37,.28,'timber')
+    stairs.slab(0,0,8.73,30.37,14.37,2.2,0,1.86,6.8,'timber',.28)
     box(0,0,.012,29.02,12.98,.032,'floor')
     atelier.roof(0,0,30.44,14.4)
     for s in (-1,1):
@@ -207,10 +213,12 @@ def external():
                 for x in (-3.27,3.27): lancet(x,-6.04,10.03,1.27,4.16)
             for j in range(-6,7):
                 box(j*.773,-6.315,31.247,.336,.747,.786,'light')
-    box(0,0,20.32,12.06,12.06,23.36,'stone')
+    for i in range(4):
+        with frame(0,0,0,i*pi/2):
+            box(0,-5.815,20.32,11.63,.43,23.36,'stone')
     for z,w,h,m in ((8.87,12.83,.417,'light'),(9.26,12.44,.21,'shade'),(15.01,12.84,.29,'light'),
                     (15.33,12.55,.186,'gold'),(21.04,12.54,.36,'shade'),(21.337,12.86,.229,'light')):
-        box(0,0,z,w,w,h,m)
+        stairs.slab(0,0,z+h/2,w,w,0,0,11.2,11.2,m,h)
     with frame(0,-7.325,6.956):
         gear(0,0,0,1.079,24,'gold')
     crown()
@@ -260,9 +268,10 @@ def machinery():
                 bar((x*s,t*5.16,5.837),(x*s,t*2.13,8.257),.232,.254,'oak')
             box(x*s,0,8.133,.52,13,.542,'timber')
         for y in (-5.18,0,5.18):
-            box(7.208*s,y,8.258,14.416,.452,.324,'oak')
-        for y in (-3.67,0,3.67):
-            with frame(s*14.4,y,0,-s*pi/2): lancet(0,0,1.452,1.84,5.08)
+            stairs.slab(7.208*s,y,8.42,14.416,.452,2.2,0,1.86,6.8,'oak',.324)
+        for y in (-3.69,0,3.69):
+            with frame(s*14.4,y,0,-s*pi/2):
+                box(0,-.071,1.08,2.56,.33,.168,'shade')
         with frame(s*10.453,4.12): benchwork()
         with frame(s*10.453,-4.12,0,pi): benchwork()
     box(0,-.761,.034,4.596,9.819,.014,'red')
@@ -300,9 +309,41 @@ def benchwork():
     block(.014,-1.488,.832,.832)
 
 
+def _bell_stair():
+    # A return stair beside the clock train continues through the hollow shaft.
+    levels = [.041,4.35,8.73,13.49,18.25,23.01,27.77,32.537]
+    for x in (1.25,5.05):
+        for y in (-3.4,3.4):
+            box(x,y,16.28,.18,.18,32.5,'timber')
+            block(x,y,.18,.18)
+    for i,(bottom,top) in enumerate(zip(levels,levels[1:])):
+        forward = i % 2 == 0
+        x = 4.1 if forward else 2.2
+        end = 3.4 if forward else -3.4
+        stairs.flight(x,-end,bottom,0 if forward else pi,1.8,6.8,top-bottom)
+        if i in (1,6):
+            # These landings open on the existing workshop ceiling and bell deck.
+            for side in (-1,1):
+                edge = x + side*.93
+                stairs.rail((edge,-end,top),(edge,end,top))
+            stairs.rail((x-.93,-end,top),(x+.93,-end,top))
+        else:
+            outside = end + copysign(1.3 if i==0 else 2.1,end)
+            stairs.gallery(3.15,(end+outside)/2,top,3.8,abs(outside-end))
+            box(3.15,end,top-.24,3.92,.18,.18,'oak')
+            stairs.rail((1.25,outside,top),(5.05,outside,top))
+            for edge in (1.25,5.05):
+                stairs.rail((edge,end,top),(edge,outside,top))
+                beam((edge,end,top-1.4),(edge,outside,top-.17),.105,'oak',4)
+        if 1 <= i < 6:
+            lantern(.97,end,top+1.4)
+            lights.append((*atelier._world(1.2,end,top+1.4),370))
+
+
 def build():
     external()
     machinery()
+    _bell_stair()
     furnishings()
 
 

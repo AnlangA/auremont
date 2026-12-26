@@ -3,6 +3,7 @@ from atelier import *
 import atelier
 import landscape
 import garden
+import stairs
 
 
 def _stag(x,y,z,k,colour):
@@ -104,20 +105,24 @@ def _hall_skin():
             box(0,-d-.311,6.579,w,.081,3.65,'ochre')
             for z in (4.8,5.14,8.33):
                 box(0,-d-.396,z,w+.064,.213,.241,'timber')
-            for i in range(count+1):
-                x=(i-count/2)*w/count
+            # Leave the hearth's full width clear at the rear of the lodge.
+            posts=[(i-count/2)*w/count for i in range(count+1)]
+            if a==pi:
+                posts=[-13.3,-10.65,-8,-5.35,-2.7,2.7,5.35,8,10.65,13.3]
+            for i,x in enumerate(posts):
                 if i==count//2 and a==0:continue
                 box(x,-d-.313,4.358,.259,.263,8.09,'timber')
                 box(x,-d-.328,.578,.464,.447,1.097,'rock')
-                if i<count and not(a==0 and i in (3,4)):
-                    u=x+w/count*.5
+                if i+1<len(posts):
+                    u=(x+posts[i+1])*.5
+                    if a in (0,pi) and abs(u)<2: continue
                     window(u,-d-.333,1.345,1.437,2.726)
                     with frame(u,-d+.29,0,pi):
-                        window(0,0,1.345,1.437,2.726)
-                        arch(0,-.075,1.427,1.274,2.462,.018,'glow')
+                        trim(0,-.065,1.345,1.437,2.726,.18,.18,'light')
+                        box(0,-.11,1.305,1.977,.36,.135,'shade')
                     window(u,-d-.362,5.482,1.34,2.371)
                     for sign in (-1,1):
-                        bar((u+sign*1.464,-d-.40,5.213),(u+sign*.61,-d-.4,6.88),.135,.138,'timber')
+                        bar((u+sign*(u-x-.15),-d-.40,5.213),(u+sign*.61,-d-.4,6.88),.135,.138,'timber')
     for s in (-1,1):
         _gable(9.69*s,7.22,4.68,'blue')
         banner(s*6.65,-10.74,8.414,1.846,3.782)
@@ -211,11 +216,13 @@ def _bowrack():
 
 
 def _interior():
+    # Elevated musician's box in the empty bay next to the door.
+    stairs.loft(3.82, 2.22, 0, pi, 1.65, 7.27, 4.63, 3.54, 4.33)
     box(0,-.4,.028,4.68,15.13,.024,'red')
     for s in (-1,1):
         box(s*2.108,-.4,.046,.108,14.818,.014,'gold')
         _bench_table(s*8.812)
-        banner(s*4.453,9.329,7.806,1.836,4.875)
+        banner(s*5.35,9.329,7.806,.94,4.875)
         with frame(s*4.22,8.884): _bowrack()
     for y in (-4.61,2.611): _wheel(y)
     _hearth()

@@ -1,5 +1,9 @@
-"""Lake merchants. A vessel's centreline is Y, bow forward at -Y, local z=0 is water."""
+"""Lake merchants bow towards -Y. Playable skiffs face +Y, with water at local z=0."""
+import json
+from pathlib import Path
+
 from atelier import *
+from county import PLAN
 
 _TAR = '#473727'
 _HEMP = '#9c7951'
@@ -100,9 +104,11 @@ def _stern(hue):
                 y=-1.87+.92*j
                 beam((s*2.18,y,.19),(s*2.72,y,1.98),.109,'timber',6)
                 box(s*2.47,y,1.23,.18,.74,.94,hue)
-                box(s*2.58,y,1.27,.08,.63,.72,'glass')
-                box(s*2.64,y,1.27,.06,.071,.79,_BRASS)
-                box(s*2.64,y,1.27,.06,.718,.071,_BRASS)
+                with frame(s*2.58,y,1.27,s*pi/2):
+                    with sash(0,0,-.36,.63,.72):
+                        box(0,0,0,.63,.08,.72,'glass')
+                        box(0,-.06,0,.071,.06,.79,_BRASS)
+                        box(0,-.06,0,.718,.06,.071,_BRASS)
             box(s*2.61,0,.79,.14,4.57,.11,'oak')
             box(s*2.74,0,2.54,.12,4.78,.74,hue)
             box(s*2.74,0,2.99,.18,4.85,.17,'timber')
@@ -117,8 +123,10 @@ def _stern(hue):
         for j in range(7):
             x=(j-3)*.73
             box(x,2.27,1.15,.62,.12,.8,_BRASS)
-            box(x,2.36,1.15,.526,.1,.69,'glass')
-            box(x,2.43,1.15,.053,.056,.72,_BRASS)
+            with frame(x,2.36,1.15,pi):
+                with sash(0,0,-.345,.526,.69):
+                    box(0,0,0,.526,.1,.69,'glass')
+                    box(0,-.07,0,.053,.056,.72,_BRASS)
             box(x,2.41,2.54,.087,.12,.79,_BRASS)
         for j in range(10):
             box(0,-4.53+j*.243,.12+j*.22,1.35,.29,.11,'oak')
@@ -218,32 +226,92 @@ def _merchant(hue,twist):
                   (s*(t*.91+out*.91),b,.017),(s*(t*.91+.032),b,.017)],_FOAM)
 
 
-def _skiff(ix):
-    hue=(_GREEN,_WINE,'navy')[ix%3]
-    stations=[(-2.79,.041,.249),(-2.16,.568,.128),(-1.17,.859,.035),
-              (0,.949,0),(1.42,.848,.064),(2.34,.661,.091),(2.61,.571,.18)]
-    _canoe(stations,[(.42,-.43,None),(.72,-.12,'timber'),(.91,.18,'oak'),
-           (.95,.22,'timber'),(.994,.43,hue),(1,.49,'pine'),(.927,.495,'timber'),
-           (.81,.13,'oak'),(.62,.046,'timber')])
-    for y,w in [(-1.65,1.18),(-.52,1.65),(.68,1.65),(1.67,1.4)]:
-        box(0,y,.371,w,.286,.082,'pine')
-        box(0,y,.229,w*.73,.136,.262,'timber')
-    for s in (-1,1):
-        beam((s*.39,-1.72,.509),(s*.787,1.93,.557),.044,'pine',6)
-        bar((s*.787,1.93,.557),(s*.863,2.57,.563),.147,.067,'oak')
-        beam((s*.23,-2.54,.54),(s*.071,-2.85,.94),.062,'timber')
-    if ix%2==0:
-        box(0,.069,.52,.58,.613,.611,'oak')
-        for s in (-1,1):
-            box(s*.182,.069,.52,.039,.634,.639,'iron')
-    else:
-        for i in range(2):ball(.158*(2*i-1),1.07,.394,.233,.287,.261,_SALT,8)
-    if ix in (0,3):
-        cyl(0,-.548,2.3,.066,4.38,'oak',8,.047)
-        beam((0,-.55,4.35),(.9,1.85,1.16),.042,'timber',6)
-        face([(0,-.62,4.31),(0,-.62,1.11),(.89,1.84,1.15)],'linen')
-        face([(0,-.62,1.11),(0,-.62,.958),(.95,1.96,1.012),(.89,1.84,1.15)],hue)
-        _cord((0,-.55,4.39),(0,-2.74,.84),.11,.018)
+def _skiff(hue):
+    # Flared clinker sides with a painted sheer strake and a raised wood cap.
+    stations = [(-2.35,.43,.15), (-1.9,.64,.079), (-1.35,.79,.022),
+                (-.99,.86,.004), (-.34,.94,0), (0,.94,0), (.69,.89,.015),
+                (1.24,.77,.044), (1.81,.55,.128), (2.22,.277,.216), (2.49,.037,.30)]
+    _canoe(stations, [
+        (.32,-.38,None), (.73,-.11,'timber'), (.845,.057,'oak'),
+        (.868,.066,'timber'), (.91,.19,'oak'), (.933,.199,'timber'),
+        (.958,.313,'oak'), (.974,.327,'gold'), (.99,.435,hue),
+        (1,.448,'gold'), (1,.49,'timber'), (.905,.49,'pine'),
+        (.905,.443,'timber'), (.835,.205,'oak'), (.68,.027,'timber')])
+
+    for side in (-1,1):
+        # Knees join the floorboards to the inside of the gunwale.
+        for y,r,sheer in stations[1:-1]:
+            beam((side*r*.624,y,sheer+.026),(side*r*.916,y,sheer+.462),.038,'pine',5)
+            cyl(side*r*.948,y,sheer+.49,.018,.009,'gold',6)
+        # Paired thole pins straddle the moving oar's leather sleeve.
+        x = side*.92
+        box(side*.868,-.34,.495,.137,.25,.042,'timber')
+        for y in (-.404,-.276):
+            cyl(x,y,.571,.016,.148,'gold',8)
+            cyl(x,y,.513,.026,.028,'gold',8)
+        # A cleat at each stern quarter.
+        x = side*.478
+        cyl(x,-2.19,.646,.032,.11,'timber',8)
+        beam((x,-2.29,.704),(x,-2.09,.704),.024,'gold',8)
+
+    # The middle thwart is the animation anchor. Leave the footwell clear aft.
+    for y,width,top in [(-1.76,1.26,.47), (0,1.74,.42), (1.26,1.41,.465)]:
+        box(0,y,top-.044,width,.335,.06,'timber')
+        for side in (-1,1):
+            box(0,y+side*.08,top-.021,width,.155,.042,'pine')
+            for end in (-1,1):
+                cyl(end*(width*.5-.1),y+side*.078,top,.014,.006,'gold',6)
+            bar((side*width*.268,y,.055),(side*width*.428,y,top-.047),.062,.088,'oak')
+
+    # Short brass-capped stem and a coiled painter on the forward seat.
+    beam((0,2.39,.23),(0,2.49,.863),.059,'timber',8)
+    cyl(0,2.49,.866,.06,.052,'gold',8,.041)
+    _cord((0,2.465,.777),(.21,1.35,.506),.115,.018,'pine')
+    def coil(k):
+        t = k*tau/12
+        r = .165-k*.0032
+        return (.21+r*cos(t),1.26+.76*r*sin(t),.483)
+    for i in range(34):
+        beam(coil(i),coil(i+1),.016,'pine',5)
+
+
+def _oar(side,hue):
+    # Blade and grip rotate together around the lock at local x=0.
+    def shaft(start,end,r,material,tip=None):
+        beam((side*start,0,0),(side*end,0,0),r,material,8,tip)
+
+    shaft(-.85,-.675,.021,'timber')
+    shaft(-.675,1.38,.028,'pine',.036)
+    shaft(-.084,.084,.037,'timber')
+    for x in (-.084,.084):
+        shaft(x-.01,x+.01,.039,'gold')
+    contour = [(1.17,.019),(1.34,.068),(1.83,.113),(1.95,.089)]
+    blade = [(side*x,z) for x,z in contour] + [(side*x,-z) for x,z in reversed(contour)]
+    solid(blade,-.019,.019,'pine')
+    for x,h,trim,material in [(1.73,.098,.026,hue),(1.8,.105,.009,'gold')]:
+        box(side*x,0,0,trim,.044,h*2,material)
+
+
+def _launch(i,x,y,a):
+    # Art is in physical metres to match hands, seats and rowlocks. Undo the
+    # horizontal plan enlargement applied to all meshes by object_from_faces.
+    def pivot(name,u,v,z):
+        parts[name][:] = [
+            (m, [(px/PLAN,py/PLAN,pz) for px,py,pz in points])
+            for m,points in parts[name]]
+        pivots[name] = (x+(u*cos(a)-v*sin(a))/PLAN,
+                        y+(u*sin(a)+v*cos(a))/PLAN,-4.5+z,a,0)
+
+    hue = (_GREEN,_WINE,'navy')[i%3]
+    name = f'Skiff_{i}_Hull'
+    group(name)
+    _skiff(hue)
+    pivot(name,0,0,0)
+    for side,label in [(-1,'L'),(1,'R')]:
+        name = f'Skiff_{i}_{label}'
+        group(name)
+        _oar(side,hue)
+        pivot(name,side*.92,-.34,.57)
 
 
 def build():
@@ -253,9 +321,7 @@ def build():
         group('Lake traders / '+name)
         with frame(x,y,-4.5,a):
             _merchant(hue,twist)
-    for i,(x,y,a) in enumerate([(65,-25,-.386),(-62,-32,.58),
-            (-69,-45,-.38),(59,-51,.83),(-56,-71,-.49),
-            (69,-77,1.14),(-67,-84,-.79)]):
-        group('Channel skiff / %d'%(i+1))
-        with frame(x,y,-4.5,a):
-            _skiff(i)
+    # The client's yaw is clockwise from north, Blender's angle is CCW.
+    skiffs = json.loads(Path(__file__).with_name('skiffs.json').read_text())
+    for i,(x,y,yaw) in enumerate(skiffs):
+        _launch(i,x,y,-yaw)

@@ -497,7 +497,7 @@ def build_princess() -> Path:
                 v.co.z -= min_z
             m.data.update()
 
-    # 6. Retarget all 14 CC0 animations onto Victoria_Rubin's VRoid rig (including wide-straddle mount)
+    # 6. Retarget locomotion and bake the procedural paired gestures and seated poses.
     clips = rig.retarget_animation_library(arm_obj, style="princess")
 
     # Measure exact mount pose anchor & joint targets (relative to Socket_Saddle)

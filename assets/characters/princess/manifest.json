@@ -27,7 +27,10 @@
     "gift_give": "gift_give",
     "gift_receive": "gift_receive",
     "dance": "dance",
-    "protect": "protect"
+    "protect": "protect",
+    "high_five": "high_five",
+    "cheer": "cheer",
+    "row": "row"
   },
   "sockets": {
     "right_hand": "Socket_RightHand",

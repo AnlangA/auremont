@@ -240,6 +240,7 @@ struct Sequence {
     doors: Vec<bool>,
     action: Option<Action>,
     mounted: bool,
+    blade_wet: bool,
     phase: f32,
     last: Vec2,
     seed: u32,
@@ -337,6 +338,14 @@ fn effects(
         play("wood", 0.24, if view.mounted { 1.15 } else { 0.92 }, None);
     }
     seq.mounted = view.mounted;
+    let blade_wet = view
+        .boats
+        .active
+        .is_some_and(|id| view.boats.skiffs[id].blade_tip(1.).y < crate::motion::WATER);
+    if blade_wet && !seq.blade_wet && !view.aerial {
+        play("stroke", 0.45, 0.9, None);
+    }
+    seq.blade_wet = blade_wet;
     seq.cooldown = (seq.cooldown - dt).max(0.);
     if !view.aerial && seq.action.is_some() && seq.last.distance(view.pos) < 4. {
         let foot = || {

@@ -26,7 +26,6 @@ struct Reins(bool);
 
 fn follow(
     view: Res<View>,
-    time: Res<Time>,
     mounts: Option<Res<crate::character::Mounts>>,
     legacy_mode: Option<Res<crate::ranger::LegacyRangerMode>>,
     gallery: Option<Res<crate::gallery::Tour>>,
@@ -64,13 +63,7 @@ fn follow(
     let (tr, vis) = &mut *anchor;
     **tr = Transform::from_xyz(p.x, y, -p.y)
         .with_rotation(Quat::from_rotation_y(-yaw))
-        .mul_transform(crate::horse::body(
-            speed,
-            phase,
-            vy,
-            flying,
-            time.elapsed_secs(),
-        ));
+        .mul_transform(crate::horse::body(speed, phase, vy, flying));
     **vis = if !suppress_procedural && !v.aerial && (!v.mounted || v.third) {
         Visibility::Inherited
     } else {

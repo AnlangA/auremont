@@ -1,6 +1,7 @@
 """Théâtre de la Lyre. An Italian opera house with a copper cupola and red velvet loges."""
 from atelier import *
 import atelier
+import stairs
 
 WINE = '#570e20'
 EBONY = '#19151b'
@@ -59,12 +60,13 @@ def _facade():
         box(0,-10.5,z,31.96,d,h,m)
     for i in range(-2,3):
         x=i*3.16
-        arch(x,-10.65,7.04,2.4,4.56,.12,'glass')
         trim(x,-10.77,7.04,2.4,4.56,.21,.21,'light')
-        for j in (-1,0,1):
-            arch(x+j*.69,-10.741,7.26,.584,3.75 if j==0 else 3.45,.051,'glow',7)
-        for k in (8.21,9.32,10.24):
-            box(x,-10.83,k,2.36,.092,.073,'iron')
+        with sash(x,-10.65,7.04,2.4,4.56,arched=True):
+            arch(x,-10.65,7.04,2.4,4.56,.12,'glass')
+            for j in (-1,0,1):
+                arch(x+j*.69,-10.741,7.26,.584,3.75 if j==0 else 3.45,.051,'glow',7)
+            for k in (8.21,9.32,10.24):
+                box(x,-10.83,k,2.36,.092,.073,'iron')
     for i in range(-3,3):
         _column((i+.5)*3.16,-11.13,6.768,5.68,.269)
     for x in range(-8,9):
@@ -152,7 +154,7 @@ def _dome():
                 if i%2==0:
                     cyl(0,-1.46,11.02,.153,2.02,'light',7)
         cyl(0,0,10.09,2.28,.39,'gold',16)
-        cyl(0,0,11.,1.32,1.83,'glass',16)
+        lantern_glazing(11.,1.32,1.83)
         cyl(0,0,12.21,2.03,.65,'copper',16,1.35)
         cyl(0,0,12.91,1.36,.8,'copper',16,.19)
         cyl(0,0,13.94,.133,1.92,'gold',8,.049)
@@ -162,17 +164,38 @@ def _dome():
 def _loges():
     for s in (-1,1):
         x=s*11.36
+        # Stacked flights leave a front passage behind the velvet balustrades.
+        for bottom, top in ((0, 4.45), (4.45, 8.4)):
+            stairs.slab(13.32*s, -.88, top, 3.92, 16.79, 14*s, -1.65, 1.68, 7)
+            stairs.flight(14*s, -5.15, bottom, 0, 1.68, 7, top-bottom)
+            for edge in (13.16, 14.84):
+                stairs.rail((edge*s, -5.15, top), (edge*s, 1.85, top))
+            if top == 8.4:
+                stairs.rail((13.16*s, -5.15, top), (14.84*s, -5.15, top))
+        for y in (-9.27, 7.51):
+            box(13.32*s, y, 6.22, 3.92, .14, 12.41, 'timber')
         with frame(x,-.88,0,-s*pi/2):
-            box(0,2.12,6.22,16.79,4.11,12.41,'timber')
-            block(0,2.12,16.79,4.11)
+            # First bay beside the foyer is a walk-through arch on both sides.
+            box(-1.76*s, .08, 2.19, 13.27, .16, 4.38, 'timber')
+            block(-1.76*s, .08, 13.27, .16)
             for z in (.48,4.45,8.4):
                 for h,m,w in ((z-.23,'gold',.135),(z+3.37,'gold',.17),
                               (z+3.6,'oak',.267),(z+3.78,'gold',.07)):
-                    box(0,-.154,h,16.81,.56,w,m)
+                    if h < .4:
+                        box(-1.76*s, -.154, h, 13.27, .56, w, m)
+                    else:
+                        box(0,-.154,h,16.81,.56,w,m)
                 for i in range(-2,3):
                     xx=i*3.29
+                    if z == .48 and i == 2*s:
+                        trim(xx, -.172, 0, 2.74, 3.69, .21, .149, 'gold', 8)
+                        box(xx, -1.43, .051, 1.86, 4.22, .02, CLOTH)
+                        for edge in (-.84, .84):
+                            box(xx+edge, -1.43, .063, .036, 4.22, .01, 'gold')
+                        continue
                     with frame(xx,0,z):
-                        arch(0,-.054,0,2.74,3.21,.17,AZURE,8)
+                        if z == .48:
+                            arch(0,-.054,0,2.74,3.21,.17,AZURE,8)
                         trim(0,-.172,0,2.74,3.21,.21,.149,'gold',8)
                         for k in (-1,1):
                             solid([(k*1.31,.18),(k*.75,.18),(k*1.03,1.48),

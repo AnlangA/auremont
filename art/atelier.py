@@ -3,12 +3,16 @@ from math import *
 import random
 from contextlib import contextmanager
 from functools import lru_cache
+from windows import sash
 
 parts = {}
 pivots = {}
 blocks = []
 doors = []
 lights = []
+cutouts = {'#50723b':'foliage_oak', '#ca8524':'foliage_amber', '#ba4920':'foliage_maple',
+           '#224831':'foliage_cypress', '#df6175':'foliage_flowers', '#354930':'fir',
+           '#435838':'spruce', '#986332':'larch'}
 _pose = (0,0,0,1,0,0)
 
 palette = dict(cliff='796e60',ashlar='887865',oldbrick='844b36',chapelstone='b4a48a',fieldstone='7a6656',mossy='796b54',ceramic='978678',marble='ded0b7',basalt='645e58',plaza='aa9d8b',bark='62452d',stone='d6be99', light='eed9af', shade='a28c76', rock='887d71', plaster='f0d9ad', ochre='db9a50',
@@ -110,7 +114,12 @@ def _arc(x,z,r,n): return [(x+r*cos(pi*i/n),z+r*sin(pi*i/n)) for i in range(n+1)
 
 def arch(x,y,z,w,h,d,m,n=12):
     r=w/2
-    solid([(x-r,z),(x+r,z)]+_arc(x,z+h-r,r,n),y-d/2,y+d/2,m)
+    profile = [(x-r,z),(x+r,z)]+_arc(x,z+h-r,r,n)
+    if m == 'glass':
+        with sash(x,y,z,w,h,arched=True):
+            solid(profile,y-d/2,y+d/2,m)
+    else:
+        solid(profile,y-d/2,y+d/2,m)
 
 def trim(x,y,z,w,h,d,t,m,n=12):
     r=w/2
@@ -125,15 +134,26 @@ def portal(x,y,z,w,h,d,m,span,height):
 
 def window(x,y,z,w,h):
     t=min(w*.14,.18)
-    arch(x,y-.025,z,w,h,.07,'glass',8)
     trim(x,y-.065,z,w,h,.18,t,'light',8)
     box(x,y-.11,z-.04,w+t*3,.36,.135,'shade')
-    box(x,y-.07,z+h*.48,.068,.067,h*.96,'light')
-    box(x,y-.077,z+h-w*.52,w,.076,.068,'light')
-    if h>1.6: box(x,y-.066,z+h*.35,w,.058,.052,'gold')
-    if w>.85:
-        for s in (-1,1):
-            bar((x,y-.073,z+h-w*.5),(x+s*w*.35,y-.073,z+h-w*.15),.046,.036,'gold')
+    with sash(x,y-.025,z,w,h,arched=True):
+        arch(x,y-.025,z,w,h,.07,'glass',8)
+        box(x,y-.07,z+h*.48,.068,.067,h*.96,'light')
+        box(x,y-.077,z+h-w*.52,w,.076,.068,'light')
+        if h>1.6: box(x,y-.066,z+h*.35,w,.058,.052,'gold')
+        if w>.85:
+            for s in (-1,1):
+                bar((x,y-.073,z+h-w*.5),(x+s*w*.35,y-.073,z+h-w*.15),.046,.036,'gold')
+
+def lantern_glazing(z,r,h):
+    """Eight hinged lights between the posts of a rooftop lantern."""
+    w = 2*r*sin(pi/8)
+    for i in range(8):
+        with frame(0,0,z-h/2,(i+.5)*pi/4):
+            y = -r*cos(pi/8)
+            with sash(0,y,0,w,h,opening=0):
+                box(0,y,h/2,w,.036,h,'glass')
+                box(0,y,h*.62,w,.055,.034,'gold')
 
 def lantern(x,y,z):
     cyl(x,y,z,.131,.35,'glow',6,.155)

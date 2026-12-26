@@ -1,6 +1,7 @@
 """The College of the Azure Star, apothecaries' lane and physic gardens."""
 from atelier import *
 import atelier
+import stairs
 import garden
 
 # An enamel palette repeated in the glazing, the apparatus and the herb beds.
@@ -20,22 +21,23 @@ def ring(x,y,z,r,th,m,n=24):
 def seal(x,y,z,r):
     """Glass alchemical seal with a solar disc and twelve lancet petals."""
     with frame(x,y,z):
-        beam((0,.035,0),(0,-.045,0),r,'glass',32)
         ring(0,-.03,0,r,.12*r,'light',24)
-        ring(0,-.112,0,r*.905,r*.054,'gold',24)
-        for i in range(12):
-            a=i*pi/6
-            def pr(k,beta):
-                return (k*r*cos(a+beta),-.107,k*r*sin(a+beta))
-            c=pr(.20,0); p=pr(.52,.21); q=pr(.52,-.21); d=pr(.86,0)
-            face([c,q,d],PANES[(i+1)%3+1])
-            face([d,p,c],PANES[i%2])
-            for pt in (p,q):
-                beam(c,pt,.014*r,'gold',4)
-                beam(pt,d,.014*r,'gold',4)
-            face([pr(.57,.23),pr(.87,.1),pr(.85,.39)],'glow' if i%3==1 else WINE)
-        beam((0,-.08,0),(0,-.17,0),.234*r,'gold',16)
-        beam((0,-.17,0),(0,-.21,0),.182*r,'glow',16)
+        with sash(0,0,-r,2*r,2*r,round_pane=True):
+            beam((0,.035,0),(0,-.045,0),r,'glass',32)
+            ring(0,-.112,0,r*.905,r*.054,'gold',24)
+            for i in range(12):
+                a=i*pi/6
+                def pr(k,beta):
+                    return (k*r*cos(a+beta),-.107,k*r*sin(a+beta))
+                c=pr(.20,0); p=pr(.52,.21); q=pr(.52,-.21); d=pr(.86,0)
+                face([c,q,d],PANES[(i+1)%3+1])
+                face([d,p,c],PANES[i%2])
+                for pt in (p,q):
+                    beam(c,pt,.014*r,'gold',4)
+                    beam(pt,d,.014*r,'gold',4)
+                face([pr(.57,.23),pr(.87,.1),pr(.85,.39)],'glow' if i%3==1 else WINE)
+            beam((0,-.08,0),(0,-.17,0),.234*r,'gold',16)
+            beam((0,-.17,0),(0,-.21,0),.182*r,'glow',16)
 
 
 def prism(r,z,h,profile):
@@ -128,9 +130,10 @@ def facades():
             for s in [-1,1]:
                 bar((0,-.535,24.27),(s*13,-.535,14.38),.46,.61,'light')
                 bar((0,-.738,24.6),(s*13.22,-.738,14.45),.18,.21,'gold')
-                for x in (7.6,9.8):
-                    window(s*x,-.315,2.1,1.33,4.77)
-                    window(s*x,-.315,8.45,1.48,4.62)
+                # Narrow the rear bays to clear the wider pair of corner turrets.
+                for x in ((7.36,8.89) if i else (7.6,9.8)):
+                    window(s*x,-.315,2.1,1.14 if i else 1.33,4.77)
+                    window(s*x,-.315,8.45,1.16 if i else 1.48,4.62)
                 buttress(s*5.88,-.56)
                 for x in (3.02,4.58,6.13,7.81):
                     h=7.91-x*.78
@@ -211,6 +214,17 @@ def workbench(x,y,a,rng):
 def inside():
     # A timber hammerbeam ceiling suspended below the glazed lantern.
     box(0,13,-.036,25,26,.094,'floor')
+    # The observatory surrounds three sides of the orrery, keeping its
+    # moving rings, the bench lamps and the reading tables in the open.
+    for side in (-1,1):
+        stairs.flight(side*8.84,2.43,0,0,1.88,10.57,5.75)
+        stairs.gallery(side*9.52,19.22,5.75,4.12,12.44)
+        stairs.rail((side*7.46,13,5.75),(side*7.46,22.44,5.75))
+        stairs.rail((side*9.78,13,5.75),(side*11.58,13,5.75))
+        for y in (13,17.18,21.2,25.34):
+            box(side*7.64,y,2.8,.26,.26,5.6,'timber')
+    stairs.gallery(0,23.94,5.75,14.92,3)
+    stairs.rail((-7.46,22.44,5.75),(7.46,22.44,5.75))
     box(0,13,14.14,24.51,25.5,.27,'timber')
     for y in (3.84,10.,16.16,22.32):
         box(0,y,12.06,24.19,.435,.537,'oak')
@@ -222,14 +236,12 @@ def inside():
             block(s*11.74,y,.48,.64)
     for s in (-1,1):
         with frame(s*11.92,13,0,-s*pi/2):
-            for x in (-6,-.18,6.09):
-                window(x,0,3.65,3.32,6.98)
-                for xx in (-.77,.77):
-                    box(x+xx,-.101,6.5,.063,.084,5.73,'gold')
-            for x in (-8.93,-3.02,3.02,9.19):
-                banner(x,-.07,10.92,1.76,5.1)
+            for x in (-8,-4,0,4,8):
+                trim(x,-.05,2.6,2.42,7.96,.16,.13,'light')
+            for x in (-10,-2,2,10):
+                banner(x,-.07,10.92,1.16,5.1)
         with frame(0,.321,0,pi):
-            for x in (4.68,8.1): window(s*x,0,2.81,1.9,6.57)
+            for x in (7.6,9.8): trim(s*x,0,2.1,1.33,4.77,.16,.13,'light')
     rng=random.Random(238)
     for s in [-1,1]:
         for j,y in enumerate((5.79,12.42,19.28)):
@@ -249,10 +261,9 @@ def inside():
                             box(xx,0,h+.05+size/2,.404,.41,size,rng.choice([WINE,TEAL,'navy','red','pine']))
                             box(xx,-.21,h+.09,.405,.02,.04,'gold')
                 for i in (-1,1): box(2.14*i,.04,1.86,.117,.623,3.71,'oak')
-    with frame(0,25.6,0,pi):
-        seal(0,0,8.57,3.82)
-        for x in (-7.24,7.24):
-            window(x,0,2.27,2.63,8.11)
+    with frame(0,25.6):
+        ring(0,0,10.6,2.66,.32,'light')
+        for x in (-5.88,5.88):
             banner(x,0,13.16,1.94,3.26)
     # The Orrery of the Four Elements, with skewed concentric rings and enamel planets.
     with frame(0,18.48):

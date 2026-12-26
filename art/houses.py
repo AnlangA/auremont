@@ -1,6 +1,8 @@
 """Merchant quarter. Coordinates in each plan start at the street door."""
 from atelier import *
 from garden import _spray, _flowers, _oak
+import atelier
+import stairs
 
 
 # Each merchant has its own stocking, guild badge, shutters and roofline.
@@ -110,12 +112,22 @@ def _leaded(x,z,w,h,inside,lit):
 
 
 def _casement(x,z,w,h,colour=None,inside=False,sill=True,lit=False):
-    # Dark wooden reveal and inset glass. The interior side catches daylight.
-    box(x,-.037,z+h/2,w+.15,.09,h+.15,"timber")
-    box(x,-.085,z+h/2,w,.021,h,"iron")
-    _leaded(x,z,w,h,inside,lit)
-    box(x,-.109,z+h/2,.054,.043,h,"oak")
-    box(x,-.108,z+h*.63,w,.044,.06,"oak")
+    for sign in (-1,1):
+        box(x+sign*(w/2+.037),-.037,z+h/2,.075,.09,h+.15,"timber")
+        box(x,-.037,z+h/2+sign*(h/2+.037),w,.09,.075,"timber")
+    if not inside:
+        # The thickest street wall is .32 deep behind the .085 inset.
+        # Stop there so the stair stringer cannot be mistaken for a wall skin.
+        with sash(x,-.085,z,w,h,max_depth=.42):
+            box(x,-.085,z+h/2,w,.021,h,"iron")
+            _leaded(x,z,w,h,False,lit)
+            with frame(0,-.17,0,pi):
+                _leaded(-x,z,w,h,True,lit)
+            box(x,-.109,z+h/2,.054,.043,h,"oak")
+            box(x,-.108,z+h*.63,w,.044,.06,"oak")
+            if w > 1.5:
+                for k in (-1,1):
+                    box(x+k*w*.247,-.106,z+h/2,.047,.047,h,"oak")
     if sill:
         box(x,-.097,z-.085,w+.31,.26,.105,"light" if inside else "oak")
     if colour:
@@ -391,6 +403,11 @@ def _landscape(seed):
         paint(26+k,[(u-.058,-.458),(u+.061,-.458),(u,rng.uniform(-.34,-.071))],'#243036')
 
 
+def _stairwell(w, d):
+    # Leave landing space at both ends, even in the shallowest cottage.
+    return w/2-1.25, d/2, 1.24, min(4.6, d-2.6)
+
+
 def _street(i,w,d,accent):
     hw=w/2
     portal(0,0,0,1.6,2.65,.32,"stone",w,3.21)
@@ -402,9 +419,8 @@ def _street(i,w,d,accent):
     block(0,d-.154,w-.62,.308)
     box(0,d*.5,.0,w-.59,d-.28,.07,"floor")
     box(0,-.016,.0,1.605,.335,.069,"light")
-    box(0,d*.5,3.16,w-.59,d-.28,.08,"floor")
     for k in (1,3,5):
-        box(0,d*k/6,3.047,w-.512,.168,.154,"timber")
+        stairs.slab(0,d*k/6,3.124,w-.512,.168,*_stairwell(w,d),"timber",.154)
     for s in (-1,1):
         box(s*(hw-.312),d/2,3.006,.154,d,.211,"timber")
         box(s*(hw-.327),d/2,.19,.106,d-.42,.326,"oak")
@@ -413,9 +429,10 @@ def _street(i,w,d,accent):
             uu=s*(hw-.337)
             vv=d*k/6
             box(uu,vv,1.578,.117,.145,2.985,"timber")
-            bar((uu,vv,2.339),(uu-s*.542,vv,3.034),.126,.101,"oak")
-        # Alternate the guild pennant with a framed valley landscape.
-        with frame(s*(hw*.51+.627),d-.39):
+            if s < 0 or k != 3:
+                bar((uu,vv,2.339),(uu-s*.542,vv,3.034),.126,.101,"oak")
+        # Hang the guild pennant and landscape between the upper casements.
+        with frame(s*hw*.25,d-.035,3.01):
             if s == (1 if i%2 else -1):
                 _landscape(i)
                 continue
@@ -481,8 +498,6 @@ def _street(i,w,d,accent):
             with frame(0,.32,0,pi):
                 _casement(sx,.934,ww,1.57,inside=True)
                 _drapes(sx,.934,ww,1.57,("red","linen","navy","linen")[i%4])
-            for k in (-1,1):
-                box(sx+k*ww*.247,-.106,1.719,.047,.047,1.57,"oak")
             if (i+s)%3!=1 or i in (0,6,12):
                 _awning(sx,sw-.25,accent)
             if _TRADE[i] in (0,2,5,6,8,9,12):
@@ -503,16 +518,41 @@ def _upper(i,w,d,paint,accent):
     levels=2 if i%22 in (3,8,9,11) else 1
     h=2.53 if levels==2 else 2.65
     base=3.2
+    x, y, width, run = _stairwell(w,d)
+    start, end = y-run/2, y+run/2
     # The overhanging storeys carry the coloured plaster in a dark oak grid.
     for k in range(levels):
         z=base+k*h
         u=w/2+.12
         v=d/2+.18
-        box(0,d/2,z+h/2,2*u,2*v,h,paint if k==0 else "plaster")
-        box(0,d/2,z+.09,2*u+.175,2*v+.175,.197,"timber")
-        box(0,d/2,z+.221,2*u+.19,2*v+.19,.053,"oak")
-        for j,(x,y,a,f) in enumerate(((0,-.18,0,u),(u,d/2,pi/2,v),(0,d+.18,pi,u),(-u,d/2,-pi/2,v))):
-            with frame(x,y,z,a):
+        rise = h if k else base-.035
+        stairs.slab(0,d/2,z,2*u,2*v,x,y,width,run)
+        stairs.flight(x,start,z-rise,0,width,run,rise)
+        # Suspend a brass lantern beside the flight, over the inner balustrade.
+        lx, ly = x-width/2, end-.68
+        beam((lx,ly,z+1.99),(lx,ly,z+h-.04),.019,"iron",6)
+        lantern(lx,ly,z+1.97)
+        lights.append((*atelier._world(lx,ly,z+1.75),126))
+        for side in (-1,1):
+            edge=x+side*width/2
+            stairs.rail((edge,start,z),(edge,end,z))
+        if k == levels-1:
+            stairs.rail((x-width/2,start,z),(x+width/2,start,z))
+        # A rug marks the unobstructed route back to the next flight.
+        box(0,d/2,z+.008,1.87,d-2.66,.016,accent)
+        for side in (-1,1):
+            box(side*.85,d/2,z+.018,.032,d-2.73,.005,"pine")
+        if k:
+            with frame(-w*.307,d/2,z):
+                box(0,0,.256,1.38,2.29,.50,"oak")
+                box(0,0,.565,1.35,2.271,.18,"linen")
+                box(0,-.29,.683,1.36,1.67,.078,accent)
+                box(0,.8,.727,1.01,.52,.162,"linen")
+        for j,(wall_x,wall_y,a,f) in enumerate(((0,-.18,0,u),(u,d/2,pi/2,v),(0,d+.18,pi,u),(-u,d/2,-pi/2,v))):
+            with frame(wall_x,wall_y,z,a):
+                box(0,.10,h/2,2*f,.20,h,paint if k==0 else "plaster")
+                box(0,0,.09,2*f+.175,.175,.197,"timber")
+                box(0,0,.221,2*f+.19,.19,.053,"oak")
                 # Corner posts / braces. Side and rear façades get fewer lights.
                 for s in (-1,1):
                     xx=s*(f-.081)
@@ -586,7 +626,9 @@ def _roof(i,w,d,z,paint,accent,roof,rise,form):
             for s in (-1,1):
                 with frame(0,s*v,0,0 if s<0 else pi):
                     box(0,-.039,.046,2*u,.16,.185,"timber")
-                    box(0,-.039,high*.5,.141,.149,high,"timber")
+                    box(0,-.039,.233,.141,.149,.466,"timber")
+                    if high>1.571:
+                        box(0,-.039,(high+1.571)*.5,.141,.149,high-1.571,"timber")
                     if form=="clip":
                         box(0,-.08,high-.074,2*b+.258,.197,.165,edge)
                     for t in (-1,1):
@@ -820,8 +862,7 @@ def _furnish(i, w, d, accent, seed):
     colors = ('#612f2c', '#946c39', '#405f59', '#414f5b', '#9c815c', '#844a38')
     cloth=('red','navy','navy','red','red')[seed%5]
     _joinery(w,d,seed,cloth)
-    side=-1 if i==10 else 1
-    with frame(side*(w*.5-.31),d/2,0,-side*pi/2):
+    with frame(.08-w*.5,d/2,3.2,pi/2):
         _dresser(seed)
     rng=random.Random(seed+141)
     def stock(j, kind=i):
@@ -963,15 +1004,19 @@ def _furnish(i, w, d, accent, seed):
             with frame(.83-w/2,d*.5,0,pi/2):
                 _hearth(accent)
             continue
-        with frame(s*w*.307, d*.445, 0, -s*pi/2):
+        # Move the right-hand display upstairs, clear of the stair. Only
+        # ground-floor furnishings belong to the planar collision grid.
+        upstairs = s == 1
+        with frame(-w*.307, d*.445, 3.2 if upstairs else 0, pi/2):
             if i == 9:  # twin bedsteads
                 box(0, 0, .279, 2.13, 1.11, .44, 'oak')
                 box(0, 0, .562, 2.09, 1.095, .184, 'linen')
                 box(-.274, 0, .612, 1.516, 1.117, .145, cloth)
                 box(.757, 0, .734, .466, .832, .16, 'linen')
                 box(1.032, 0, .516, .095, 1.18, .956, 'timber')
-                block(0, 0, 2.16, 1.18)
-            elif i == 10 and s == 1:
+                if not upstairs:
+                    block(0, 0, 2.16, 1.18)
+            elif i == 10 and not upstairs:
                 cyl(0, 0, .379, .558, .702, 'rock', 10)
                 cyl(0, 0, .764, .447, .079, 'glow', 10)
                 for k in range(7):
@@ -987,7 +1032,8 @@ def _furnish(i, w, d, accent, seed):
                 for k in (-1, 1):
                     for t in (-1, 1):
                         box(.724*k, .386*t, .435, .11, .11, .8, 'timber')
-                block(0, 0, 1.71, 1.01)
+                if not upstairs:
+                    block(0, 0, 1.71, 1.01)
                 for j in (-1, 1):
                     with frame(.512*j, rng.uniform(-.13,.13), .918, rng.uniform(-.38,.38)):
                         stock(7+j+s, 1 if i == 12 and j < 0 else i)
@@ -997,7 +1043,8 @@ def _furnish(i, w, d, accent, seed):
                     for k in (-1, 1):
                         cyl(1.21*k, 0, .253, .183, .426, 'timber', 7, .118)
                         cyl(1.21*k, 0, .50, .266, .09, 'pine', 8)
-                        block(1.21*k, 0, .50, .50)
+                        if not upstairs:
+                            block(1.21*k, 0, .50, .50)
 
 
 def house(i,x,y,a,w,d):

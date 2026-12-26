@@ -1,9 +1,10 @@
 //! Cross-platform multiplayer TCP NDJSON client (`std::net` only — zero Unix-only imports).
 
 use crate::{
+    casement::Windows,
     interaction::{
-        interaction_pair_spacing, ActorControllerState, InteractionPhase, InteractionState,
-        OutboundInteractionCmd, PENDING_REQUEST_TTL_SECS,
+        interaction_kind_label, interaction_pair_spacing, ActorControllerState, InteractionPhase,
+        InteractionState, OutboundInteractionCmd, PENDING_REQUEST_TTL_SECS,
     },
     motion::Motion,
     walk::Town,
@@ -11,7 +12,7 @@ use crate::{
 };
 use auremont_proto::{
     read_msg_bounded, write_line, ActiveInteraction, CharacterRole, ClientMsg,
-    InteractionEndReason, PlayerState, ServerMsg, PROTOCOL_VERSION,
+    InteractionEndReason, NetAction, ParkedBoat, PlayerState, ServerMsg, PROTOCOL_VERSION,
 };
 use bevy::prelude::*;
 use std::{
@@ -451,14 +452,19 @@ fn handle_network_ui_keys(
         }
     }
 
-    // Relay door toggles to authoritative server when online.
+    // Boat boarding is handled by controls, which also resolves the window vs door target.
     if net.is_connected()
         && view.ready
         && !view.aerial
         && keys.just_pressed(KeyCode::KeyE)
-        && (view.motion.feet - crate::ground(view.pos)).abs() < 1.2
+        && view.boats.active.is_none()
+        && crate::boat::hint(&view).is_none()
     {
-        if let Some(door_idx) = town.near(view.pos, view.direction()) {
+        if let Some(window_index) = view.window_target {
+            net.send(ClientMsg::WindowToggle {
+                window_index: window_index as u16,
+            });
+        } else if let Some(door_idx) = view.near_door(&town) {
             net.send(ClientMsg::DoorToggle {
                 door_index: door_idx as u16,
             });
@@ -470,6 +476,8 @@ fn drain_network_messages(
     mut net: ResMut<NetworkState>,
     mut town: ResMut<Town>,
     mut interaction: ResMut<InteractionState>,
+    mut view: ResMut<View>,
+    mut windows: Option<ResMut<Windows>>,
 ) {
     let mut events = Vec::new();
     let mut channel_closed = false;
@@ -495,11 +503,8 @@ fn drain_network_messages(
             }
             NetWorkerEvent::Disconnected(reason) => {
                 warn!("Disconnected from server: {reason}");
-                net.conn = None;
+                net.disconnect();
                 net.status = ConnectionStatus::Error(reason.clone());
-                net.client_id = None;
-                net.rtt_ms = None;
-                net.remote = RemoteAvatar::default();
                 interaction.online_mode = false;
                 interaction.cancel_local(InteractionEndReason::Disconnected);
                 interaction.set_toast(
@@ -509,7 +514,14 @@ fn drain_network_messages(
                 );
             }
             NetWorkerEvent::Message(msg) => {
-                handle_server_msg(msg, &mut net, &mut town, &mut interaction);
+                handle_server_msg(
+                    msg,
+                    &mut net,
+                    &mut town,
+                    &mut interaction,
+                    &mut view,
+                    windows.as_deref_mut(),
+                );
             }
         }
     }
@@ -521,11 +533,27 @@ fn drain_network_messages(
     }
 }
 
+fn park_boat(view: &mut View, boat: ParkedBoat) {
+    let index = usize::from(boat.index);
+    if view.boats.active == Some(index) {
+        return;
+    }
+    if let Some(skiff) = view.boats.skiffs.get_mut(index) {
+        skiff.pos = Vec2::from_array(boat.pos);
+        skiff.facing = boat.facing;
+        skiff.phase = crate::boat::REST;
+        skiff.speed = 0.0;
+        skiff.remote = false;
+    }
+}
+
 fn handle_server_msg(
     msg: ServerMsg,
     net: &mut NetworkState,
     town: &mut Town,
     interaction: &mut InteractionState,
+    view: &mut View,
+    windows: Option<&mut Windows>,
 ) {
     match msg {
         ServerMsg::Welcome {
@@ -534,6 +562,8 @@ fn handle_server_msg(
             assigned_role,
             initial_pos,
             open_doors,
+            open_windows,
+            parked_boats,
             players,
             active_interaction,
         } => {
@@ -549,6 +579,16 @@ fn handle_server_msg(
             net.assigned_role = Some(assigned_role);
             interaction.online_mode = true;
             interaction.local_role = assigned_role;
+            if let Some(windows) = windows {
+                for index in 0..windows.len() {
+                    windows.set_open(index, open_windows.is_open(index));
+                }
+            }
+            view.boats = default();
+            for boat in parked_boats {
+                park_boat(view, boat);
+            }
+            update_remote_from_players(net, &players);
             net.pending_welcome = Some(PendingWelcome {
                 client_id,
                 assigned_role,
@@ -598,6 +638,17 @@ fn handle_server_msg(
                 door.open = open;
             }
         }
+        ServerMsg::WindowState { window_index, open } => {
+            if let Some(windows) = windows {
+                windows.set_open(usize::from(window_index), open);
+            }
+        }
+        ServerMsg::BoatParked { boat } => {
+            if net.remote.target_action == NetAction::Row(boat.index) {
+                net.remote.target_action = NetAction::Idle;
+            }
+            park_boat(view, boat);
+        }
         ServerMsg::InteractionProposed {
             seq,
             initiator,
@@ -611,8 +662,14 @@ fn handle_server_msg(
             };
             if initiator != interaction.local_role {
                 interaction.set_toast(
-                    "同伴发来互动邀请，按 I 响应",
-                    "Partner proposed interaction — press I to accept",
+                    format!(
+                        "同伴邀请你{}，按 I 接受",
+                        interaction_kind_label(kind, true)
+                    ),
+                    format!(
+                        "{} invitation · Press I to accept",
+                        interaction_kind_label(kind, false)
+                    ),
                     3.2,
                 );
             }
@@ -626,6 +683,10 @@ fn handle_server_msg(
             anchor_pos,
             anchor_yaw,
         } => {
+            if view.mounted || view.boats.active.is_some() {
+                net.send(ClientMsg::InteractionCancel { seq });
+                return;
+            }
             let half = interaction_pair_spacing(kind) * 0.5;
             let dir = Vec2::new(anchor_yaw.sin(), anchor_yaw.cos());
             let center = Vec2::from_array(anchor_pos);
@@ -635,6 +696,13 @@ fn handle_server_msg(
             interaction.actor_mut(initiator).facing = anchor_yaw;
             interaction.actor_mut(target).pos = targ_pos;
             interaction.actor_mut(target).facing = (-dir).x.atan2((-dir).y);
+            // The local controller copies View back into the actor every frame.
+            // Commit the same anchor here to preserve contact throughout the gesture.
+            let local = interaction.actor(interaction.local_role);
+            view.auto_walk = false;
+            view.pos = local.pos;
+            view.motion = Motion::at(local.pos, local.facing);
+            view.motion.feet = local.feet;
 
             interaction.phase = InteractionPhase::Active {
                 seq,
@@ -745,13 +813,13 @@ fn apply_pending_welcome(
             phase: 0.0,
             action: crate::motion::Action::Idle,
             mounted: local_mounted,
+            boat: None,
             horse_pos: local_horse_pos,
             horse_heading: local_horse_heading,
         };
 
         net.client_id = Some(welcome.client_id);
         net.pending_role_sync = None;
-        update_remote_from_players(&mut net, &welcome.players);
         if let Some(rp) = welcome
             .players
             .iter()
@@ -765,6 +833,7 @@ fn apply_pending_welcome(
                 phase: rp.phase,
                 action: ActorControllerState::from_net_action(rp.action),
                 mounted: rp.mounted,
+                boat: rp.action.boat(),
                 horse_pos: Vec2::from_array(rp.horse_pos),
                 horse_heading: rp.horse_heading,
             };
@@ -865,8 +934,18 @@ fn interpolate_remote_avatar(
     time: Res<Time>,
     net: Res<NetworkState>,
     mut interaction: ResMut<InteractionState>,
+    mut view: ResMut<View>,
 ) {
     if !net.is_connected() || !net.remote.present {
+        for skiff in &mut view.boats.skiffs {
+            if skiff.remote {
+                skiff.remote = false;
+                skiff.speed = 0.;
+                skiff.phase = crate::boat::REST;
+            }
+        }
+        let partner = interaction.local_role.other();
+        interaction.actor_mut(partner).boat = None;
         return;
     }
     let Some(remote_role) = net.remote.role else {
@@ -883,10 +962,12 @@ fn interpolate_remote_avatar(
     let dt = time.delta_secs().clamp(0.0, 0.068);
     let alpha = 1.0 - (-dt * 14.0).exp();
     let actor = interaction.actor_mut(remote_role);
-    if actor.pos.distance(net.remote.target_pos) > 8.0 {
+    let boat = net.remote.target_action.boat();
+    if actor.boat != boat || actor.pos.distance(net.remote.target_pos) > 8.0 {
         actor.pos = net.remote.target_pos;
         actor.feet = net.remote.target_feet;
         actor.facing = net.remote.target_facing;
+        actor.phase = net.remote.target_phase;
     } else {
         actor.pos = actor.pos.lerp(net.remote.target_pos, alpha);
         actor.feet += (net.remote.target_feet - actor.feet) * alpha;
@@ -896,9 +977,27 @@ fn interpolate_remote_avatar(
         actor.facing += diff * alpha;
     }
     actor.speed = net.remote.target_speed;
-    actor.phase = net.remote.target_phase;
+    if boat.is_some() {
+        let delta = (net.remote.target_phase - actor.phase + 0.5).rem_euclid(1.0) - 0.5;
+        actor.phase = (actor.phase + delta * alpha).rem_euclid(1.0);
+    } else {
+        actor.phase = net.remote.target_phase;
+    }
     actor.action = ActorControllerState::from_net_action(net.remote.target_action);
     actor.mounted = net.remote.target_mounted;
+    actor.boat = boat;
+    if let Some(index) = boat {
+        if view.boats.active == Some(index) {
+            crate::boat::eject(&mut view);
+        }
+        if let Some(skiff) = view.boats.skiffs.get_mut(index) {
+            skiff.remote = true;
+            skiff.pos = actor.pos;
+            skiff.facing = actor.facing;
+            skiff.phase = actor.phase;
+            skiff.speed = actor.speed;
+        }
+    }
     if actor.horse_pos.distance(net.remote.target_horse_pos) > 8.0 {
         actor.horse_pos = net.remote.target_horse_pos;
         actor.horse_heading = net.remote.target_horse_heading;
@@ -949,7 +1048,7 @@ mod tests {
                 (drain_network_messages, apply_pending_welcome).chain(),
             );
 
-        let (_tx, rx) = mpsc::channel();
+        let (tx, rx) = mpsc::channel();
         let (cmd_tx, _cmd_rx) = mpsc::channel();
         {
             let mut net = app.world_mut().resource_mut::<NetworkState>();
@@ -958,28 +1057,32 @@ mod tests {
                 cmd_tx,
                 event_rx: Mutex::new(rx),
             });
-            // Inject Welcome via handle_server_msg directly to simulate pre-ready arrival.
         }
-        app.world_mut()
-            .resource_scope(|world, mut net: Mut<NetworkState>| {
-                world.resource_scope(|world, mut town: Mut<Town>| {
-                    let mut interaction = world.resource_mut::<InteractionState>();
-                    handle_server_msg(
-                        ServerMsg::Welcome {
-                            protocol_version: PROTOCOL_VERSION,
-                            client_id: 2,
-                            assigned_role: CharacterRole::Princess,
-                            initial_pos: [2.2, -60.0],
-                            open_doors: vec![0],
-                            players: vec![],
-                            active_interaction: None,
-                        },
-                        &mut net,
-                        &mut town,
-                        &mut interaction,
-                    );
-                });
-            });
+        let windows = Windows::new(
+            serde_json::from_str(
+                r#"[{"key":"W0","x":2.0,"y":0.0,"z":1.0,"w":1.0,"h":1.5,"a":0.0}]"#,
+            )
+            .unwrap(),
+        );
+        app.insert_resource(windows);
+        let mut open_windows = auremont_proto::WindowMask::default();
+        open_windows.toggle(0);
+        tx.send(NetWorkerEvent::Message(ServerMsg::Welcome {
+            protocol_version: PROTOCOL_VERSION,
+            client_id: 2,
+            assigned_role: CharacterRole::Princess,
+            initial_pos: [2.2, -60.0],
+            open_doors: vec![0],
+            open_windows,
+            parked_boats: vec![ParkedBoat {
+                index: 0,
+                pos: [77.0, -48.0],
+                facing: 0.2,
+            }],
+            players: vec![],
+            active_interaction: None,
+        }))
+        .unwrap();
 
         // Before view.ready: Welcome is buffered, door not applied yet.
         app.update();
@@ -989,6 +1092,12 @@ mod tests {
             .pending_welcome
             .is_some());
         assert!(!app.world().resource::<Town>().doors[0].open);
+        assert!(app.world().resource::<Windows>().is_open(0));
+        tx.send(NetWorkerEvent::Message(ServerMsg::WindowState {
+            window_index: 0,
+            open: false,
+        }))
+        .unwrap();
 
         // Once view.ready becomes true, buffered Welcome applies to Town & View.
         app.world_mut().resource_mut::<View>().ready = true;
@@ -999,6 +1108,11 @@ mod tests {
             .pending_welcome
             .is_none());
         assert!(app.world().resource::<Town>().doors[0].open);
+        assert!(!app.world().resource::<Windows>().is_open(0));
+        assert_eq!(
+            app.world().resource::<View>().boats.skiffs[0].pos,
+            Vec2::new(77.0, -48.0)
+        );
         assert_eq!(
             app.world().resource::<InteractionState>().local_role,
             CharacterRole::Princess

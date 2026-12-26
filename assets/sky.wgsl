@@ -13,11 +13,16 @@ fn sample_sky(d: vec3<f32>, glow: f32) -> vec3<f32> {
     let u = fract(atan2(d.z, d.x) * 0.15915494 + 0.19769 + drift);
     let v = 0.5 - atan2(2.43 * d.y, horizontal) * 0.31830989;
     let dim = vec2<i32>(textureDimensions(panorama));
-    let p = vec2(u, v) * vec2<f32>(dim) - 0.5;
-    let c = clamp(vec2<i32>(floor(p)), vec2<i32>(0), dim - 2);
+    var p = vec2(u, v) * vec2<f32>(dim) - 0.5;
+    // The panorama repeats in longitude and clamps at the poles.
+    p.y = clamp(p.y, 0.0, f32(dim.y - 1));
+    let c = vec2<i32>(floor(p));
+    let x0 = select(c.x, dim.x - 1, c.x < 0);
+    let x1 = select(c.x + 1, 0, c.x + 1 >= dim.x);
+    let y1 = min(c.y + 1, dim.y - 1);
     let f = fract(p);
-    let ab = mix(textureLoad(panorama, c, 0), textureLoad(panorama, c + vec2<i32>(1, 0), 0), f.x);
-    let cd = mix(textureLoad(panorama, c + vec2<i32>(0, 1), 0), textureLoad(panorama, c + vec2<i32>(1, 1), 0), f.x);
+    let ab = mix(textureLoad(panorama, vec2(x0, c.y), 0), textureLoad(panorama, vec2(x1, c.y), 0), f.x);
+    let cd = mix(textureLoad(panorama, vec2(x0, y1), 0), textureLoad(panorama, vec2(x1, y1), 0), f.x);
     let daylight = min(mix(ab, cd, f.y).rgb, vec3(12.0));
     return daylight * vec3(1.73, 1.95, 2.24);
 }
@@ -152,7 +157,8 @@ fn fragment(ray: SkyRay) -> @location(0) vec4<f32> {
         let moon_halo = 0.24 * pow(moon_glow, 18.0) + 1.15 * pow(moon_glow, 220.0);
         sky += clear_night * vec3(0.74, 0.84, 1.05) * (moon_halo + 5.8 * moon_disc);
         // Subtle alpine Milky Way glow + twinkling crisp stars.
-        let mw_band = exp(-pow(dot(d, normalize(vec3(0.42, -0.35, 0.84))) * 4.2, 2.0));
+        let latitude = dot(d, normalize(vec3(0.42, -0.35, 0.84))) * 4.2;
+        let mw_band = exp(-latitude * latitude);
         sky += clear_night * smoothstep(0.05, 0.26, d.y) * (
             starfield(d) * 2.15 + vec3(0.022, 0.032, 0.058) * mw_band
         );
@@ -162,13 +168,15 @@ fn fragment(ray: SkyRay) -> @location(0) vec4<f32> {
     // without the aliasing produced by a flat plane right at the horizon.
     let uv = d.xz / sqrt(d.y * d.y + 0.027);
     let wind = globals.time * vec2(0.027, -0.010);
-    let veil = body(uv * vec2(1.55, 5.4) - wind * 0.47 + 12.6);
-    let veil_col = mix(
-        mix(vec3(1.9, 2.45, 3.0), vec3(2.3, 1.35, 0.88), twilight),
-        vec3(0.11, 0.16, 0.26),
-        night,
-    );
-    sky = mix(sky, veil_col, 0.34 * (1.0 - haze) * smoothstep(0.46, 0.74, veil));
+    if haze < 1.0 {
+        let veil = body(uv * vec2(1.55, 5.4) - wind * 0.47 + 12.6);
+        let veil_col = mix(
+            mix(vec3(1.9, 2.45, 3.0), vec3(2.3, 1.35, 0.88), twilight),
+            vec3(0.11, 0.16, 0.26),
+            night,
+        );
+        sky = mix(sky, veil_col, 0.34 * (1.0 - haze) * smoothstep(0.46, 0.74, veil));
+    }
 
     let p = uv * 1.85 - wind + vec2(5.8, 2.6);
     let base = body(p);

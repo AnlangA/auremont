@@ -259,7 +259,7 @@ pub fn weather(
         .lerp(Vec3::new(0.36, 0.48, 0.78), night);
     ambient.color = Color::srgb(amb_rgb.x, amb_rgb.y, amb_rgb.z);
 
-    let covered = !view.aerial && layout.covered(view.pos, crate::ground(view.pos) + 1.65);
+    let covered = !view.aerial && layout.covered(view.pos, view.motion.feet + 1.65);
     *indoors += (f32::from(covered) - *indoors) * (1. - (-dt * 4.).exp());
 
     let day_amb = mix([1120., 1320., 1580., 1380., 690.]);
@@ -406,6 +406,7 @@ pub fn fall(
     view: Res<View>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut query: Query<(&Precipitation, &Mesh3d, &mut Visibility)>,
+    mut nearby: Local<Vec<[f32; 5]>>,
 ) {
     let eye = camera.translation;
     let t = time.elapsed_secs();
@@ -421,6 +422,17 @@ pub fn fall(
     let center = eye + forward * diameter * 0.25;
     let right = *camera.right();
     let up = *camera.up();
+    // Broad phase for the whole precipitation volume. A roof's circumscribed
+    // circle contains all four corners, including for rotated buildings.
+    nearby.clear();
+    if climate.rain().max(climate.snow()) >= 0.008 && center.y - height * 0.5 < 55. {
+        let origin = Vec2::new(center.x, -center.z);
+        let extent = Vec2::splat(diameter * 0.5);
+        nearby.extend(layout.shelters.iter().copied().filter(|&[x, y, w, d, _]| {
+            let gap = ((Vec2::new(x, y) - origin).abs() - extent).max(Vec2::ZERO);
+            gap.length_squared() <= (w * w + d * d) * 0.25
+        }));
+    }
     for (kind, id, mut visible) in &mut query {
         let snow = kind.0;
         let density = if snow { climate.snow() } else { climate.rain() };
@@ -433,6 +445,17 @@ pub fn fall(
         let mut colors = Vec::<[f32; 4]>::with_capacity(n as usize * 4);
         let mut uvs = Vec::<[f32; 2]>::with_capacity(n as usize * 4);
         let mut indices = Vec::with_capacity(n as usize * 6);
+        let (width_axis, length_axis) = if snow {
+            (right * 0.033, up * 0.035)
+        } else {
+            let motion = Vec3::new(
+                -climate.current.x,
+                14.3 * (1. + 0.21 * climate.thunder()),
+                -climate.current.y,
+            );
+            let cross = motion.cross(forward).try_normalize().unwrap_or(right);
+            (cross * 0.0087, motion * 0.013)
+        };
         for i in 0..n {
             let q = i * 4;
             let r = hash(q + 3);
@@ -463,7 +486,7 @@ pub fn fall(
             {
                 continue;
             }
-            if y < 55. && layout.covered(Vec2::new(x, -z), y) {
+            if y < 55. && Layout::covered_by(&nearby, Vec2::new(x, -z), y) {
                 continue;
             }
             // Fade particles near the camera and at the boundaries of the
@@ -474,17 +497,7 @@ pub fn fall(
                 ((depth - 0.53) * 0.7).clamp(0., 1.) * (boundary / (3.5 * scale)).clamp(0., 1.);
             let alpha = fade * (0.42 + 0.58 * hash(q + 1));
             let d = (0.74 + r * 0.52) * scale.sqrt() * (depth / 3.).min(1.);
-            let (side, axis) = if snow {
-                (right * 0.033 * d, up * 0.035 * d)
-            } else {
-                let motion = Vec3::new(
-                    -climate.current.x,
-                    14.3 * (1. + 0.21 * climate.thunder()),
-                    -climate.current.y,
-                );
-                let cross = motion.cross(forward).try_normalize().unwrap_or(right);
-                (cross * 0.0087 * d, motion * 0.013 * d)
-            };
+            let (side, axis) = (width_axis * d, length_axis * d);
             let b = positions.len() as u32;
             positions.extend(
                 [

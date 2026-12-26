@@ -242,7 +242,9 @@ def _mariners():
     # A brass chain of maritime signal pennants on the crossing beams.
     for s in (-1,1):
         for i in range(3):
-            with frame(s*(5.16+2.504*i),-2.915,6.867):
+            # Hang the inner pair from the rear beam, above the exhibits
+            # and clear of the keeper's stair to the lighthouse.
+            with frame(s*(5.16+2.504*i),3.085 if i==0 else -2.915,6.867):
                 beam((-.997,0,-.304),(.997,0,-.304),.038,'gold',6)
                 for t in (-1,1):beam((t*.674,0,0),(t*.674,0,-.332),.024,'iron',5)
                 for j in range(4):

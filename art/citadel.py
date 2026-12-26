@@ -1,6 +1,7 @@
 """Citadel of the Vigil. The great crossing is centred on the Upper Mount."""
 from atelier import *
 from palace import shell
+import stairs
 
 DUSK = '#393537'
 IRONSTONE = '#555356'
@@ -56,30 +57,31 @@ def tracery(x,y,z,w,h,rich=False,warm=False):
     else:
         panel(x,y-.025,z,w+2*t,h+1.4*t,'shade',5)
         panel(x,y-.043,z,w+t,h+.64*t,IVORY,5)
-    panel(x,y-.062,z,w,h,INK)
-    c = h-w*.65
-    for sign in (-1,1):
-        u = x+sign*.235*w
-        panel(u,y-.085,z,w*.429,c,'shade',4)
-        panel(u,y-.105,z+t*.23,w*.357,c-.084*w,'glass',4)
-        panel(u,y-.115,z+.1*w,w*.248,c-.24*w,'glow' if warm else SAPPHIRE,4)
+    with sash(x,y-.062,z,w,h,opening=h-min(.81*w,.76*h)):
+        panel(x,y-.062,z,w,h,INK)
+        c = h-w*.65
+        for sign in (-1,1):
+            u = x+sign*.235*w
+            panel(u,y-.085,z,w*.429,c,'shade',4)
+            panel(u,y-.105,z+t*.23,w*.357,c-.084*w,'glass',4)
+            panel(u,y-.115,z+.1*w,w*.248,c-.24*w,'glow' if warm else SAPPHIRE,4)
+            if rich:
+                for i in range(4):
+                    a = z+.14*w+(c-.42*w)*(i+.5)/4
+                    q = .106*w
+                    dh = (c-.42*w)/8
+                    face([(u,y-.135,a-dh),(u+q,y-.135,a),(u,y-.135,a+dh),
+                          (u-q,y-.135,a)],(TEAL,'glass',WINE,'glass')[i])
+                    if i:
+                        box(u,y-.154,a-dh,.335*w,.066,.042,IRONSTONE)
+            else:
+                box(u,y-.14,z+c*.57,w*.375,.055,.073,IRONSTONE)
         if rich:
-            for i in range(4):
-                a = z+.14*w+(c-.42*w)*(i+.5)/4
-                q = .106*w
-                dh = (c-.42*w)/8
-                face([(u,y-.135,a-dh),(u+q,y-.135,a),(u,y-.135,a+dh),
-                      (u-q,y-.135,a)],(TEAL,'glass',WINE,'glass')[i])
-                if i:
-                    box(u,y-.154,a-dh,.335*w,.066,.042,IRONSTONE)
+            quatrefoil(x,y-.137,z+h-.411*w,w*.205,warm)
+            box(x,y-.139,z+c*.5,.052*w,.15,c,'stone')
         else:
-            box(u,y-.14,z+c*.57,w*.375,.055,.073,IRONSTONE)
-    if rich:
-        quatrefoil(x,y-.137,z+h-.411*w,w*.205,warm)
-        box(x,y-.139,z+c*.5,.052*w,.15,c,'stone')
-    else:
-        roundel(x,y-.132,z+h-.41*w,w*.194,IVORY,9)
-        roundel(x,y-.148,z+h-.41*w,w*.144,WINE if not warm else 'glow',9)
+            roundel(x,y-.132,z+h-.41*w,w*.194,IVORY,9)
+            roundel(x,y-.148,z+h-.41*w,w*.144,WINE if not warm else 'glow',9)
     box(x,y-.07,z-.135,w+t*2.74,.46,.26,'shade')
 
 
@@ -159,30 +161,35 @@ def rosette(x,y,z,r):
     """Radial stained glass of the solar court, with sixteen tracery petals."""
     with frame(x,y,z):
         for dy,rad,mat in [(0,1.129,'rock'),(-.09,1.106,'shade'),(-.17,1.069,'stone'),
-                           (-.24,1.04,IRONSTONE),(-.31,1.003,GILT),(-.39,.976,INK)]:
+                           (-.24,1.04,IRONSTONE),(-.31,1.003,GILT)]:
             beam((0,dy+.05,0),(0,dy-.05,0),r*rad,mat,48)
         for i in range(16):
-            a = tau*i/16
-            def point(u,v,d):
-                return (r*(u*cos(a)+v*sin(a)),d,r*(v*cos(a)-u*sin(a)))
-            for w,a0,a1,d,m in [(.134,.137,.948,-.46,IVORY),(.106,.193,.915,-.49,INK),
-                                   (.082,.26,.889,-.525,SAPPHIRE if i%2==0 else WINE)]:
-                face([point(u,v,d) for u,v in [(0,a0),(.85*w,.46),(w,.743),
-                      (.66*w,.825),(0,a1),(-.66*w,.825),(-w,.743),(-.85*w,.46)]],m)
-            for k in range(3):
-                p = .368+k*.16
-                face([point(u,v,-.558) for u,v in [(0,p-.076),(.057,p),(0,p+.076),(-.057,p)]],
-                     [GILT,MALACHITE,'glass'][k])
-            x0,_,z0 = point(.154,.823,0)
-            quatrefoil(x0,-.55,z0,.082*r,i%4==0)
-            bar(point(0,1.028,-.284),point(0,1.121,-.284),.085,.088,GILT)
-            beam(point(0,.747,-.548),point(0,.747,-.596),.034*r,GILT,8)
-        for dy,k,mat in [(-.59,.242,IVORY),(-.616,.216,GILT),(-.637,.195,INK)]:
-            roundel(0,dy,0,k*r,mat,24)
-        for i in range(8):
-            a = i*pi/4
-            face([(r*(u*cos(a)+v*sin(a)),-.655,r*(v*cos(a)-u*sin(a)))
-                  for u,v in [(0,-.012),(.032,.058),(0,.185),(-.032,.058)]],'gold')
+            a=tau*i/16
+            bar((r*1.028*sin(a),-.284,r*1.028*cos(a)),
+                (r*1.121*sin(a),-.284,r*1.121*cos(a)),.085,.088,GILT)
+        with sash(0,-.39,-.976*r,1.952*r,1.952*r,round_pane=True):
+            beam((0,-.34,0),(0,-.44,0),.976*r,INK,48)
+            for i in range(16):
+                a = tau*i/16
+                def point(u,v,d):
+                    return (r*(u*cos(a)+v*sin(a)),d,r*(v*cos(a)-u*sin(a)))
+                for w,a0,a1,d,m in [(.134,.137,.948,-.46,IVORY),(.106,.193,.915,-.49,INK),
+                                       (.082,.26,.889,-.525,SAPPHIRE if i%2==0 else WINE)]:
+                    face([point(u,v,d) for u,v in [(0,a0),(.85*w,.46),(w,.743),
+                          (.66*w,.825),(0,a1),(-.66*w,.825),(-w,.743),(-.85*w,.46)]],m)
+                for k in range(3):
+                    p = .368+k*.16
+                    face([point(u,v,-.558) for u,v in [(0,p-.076),(.057,p),(0,p+.076),(-.057,p)]],
+                         [GILT,MALACHITE,'glass'][k])
+                x0,_,z0 = point(.154,.823,0)
+                quatrefoil(x0,-.55,z0,.082*r,i%4==0)
+                beam(point(0,.747,-.548),point(0,.747,-.596),.034*r,GILT,8)
+            for dy,k,mat in [(-.59,.242,IVORY),(-.616,.216,GILT),(-.637,.195,INK)]:
+                roundel(0,dy,0,k*r,mat,24)
+            for i in range(8):
+                a = i*pi/4
+                face([(r*(u*cos(a)+v*sin(a)),-.655,r*(v*cos(a)-u*sin(a)))
+                      for u,v in [(0,-.012),(.032,.058),(0,.185),(-.032,.058)]],'gold')
 
 
 def watchman(x,y,z):
@@ -309,6 +316,9 @@ def nave():
                 y = (-6.82+j*6.69)*s
                 tracery(y,-.045,18,4.77,14,True)
                 for i in (-1,0,1):
+                    if j==3 and i==s:
+                        # The rear lantern crosses this end of the clerestory.
+                        continue
                     tracery(y+i*1.58,-.056,32.71,1.044,2.91)
             box(0,-.11,36.36,46,.53,.55,'shade')
             box(0,-.1,36.81,47,.74,.34,IVORY)
@@ -484,6 +494,9 @@ def front_belfry(s):
                 block(x,y,3.01,3.25)
                 with frame(x,y,0,pi/2):
                     for k in (0,1,2):
+                        if s==1 and j==2 and k==0:
+                            # The bottom of this pier abuts the nave's stained lights.
+                            continue
                         z=2.673+k*12.754
                         tracery(0,-1.48+k*.13,z,1.083,7.11)
         if s<0:
@@ -628,7 +641,9 @@ def transept(s):
                    (h,r+.683,IRONSTONE)],8)
         for i in range(8):
             with frame(0,0,0,i*pi/4):
-                tracery(0,-r*.926,17.475,3.048,h-19.438)
+                # This octagon shares its inner wall with the nave.
+                if i!=(4+2*s)%8:
+                    tracery(0,-r*.926,17.475,3.048,h-19.438)
                 if i==4:
                     tracery(0,-r*.926,1.901,3.918,10.375)
             with frame(0,0,0,(i+.5)*pi/4):
@@ -641,6 +656,31 @@ def transept(s):
             high_spire(h+10.184,6.12,18.846,TEAL)
 
 
+def _choir_loft(side):
+    """Walkways below the side vaults, reached from both ends of the nave."""
+    group('Citadel • Choir lofts')
+    z = 5.64
+    x = side*10.86
+    stairs.gallery(x,-1.46,z,3.0,22.8,'stone')
+    for end in (-1,1):
+        # Both flights end flush with the stone deck. The outer lanes
+        # keep the floor below open between the votive stands and pews.
+        y = -1.46 + end*11.4
+        stairs.flight(x,y+end*8.8,.047,pi if end==1 else 0,2.2,8.8,z-.047,'stone')
+        for s in (-1,1):
+            stairs.rail((x+s*1.1,y,z),(x+s*1.46,y,z))
+    for s in (-1,1):
+        u = x+s*1.46
+        stairs.rail((u,-12.86,z),(u,9.94,z))
+        box(u,-1.46,z-.24,.23,22.85,.18,'shade')
+        box(u,-1.46,z-.16,.255,22.85,.044,'gold')
+        for y in (-12.52,-6.16,3.24,9.6):
+            cyl(u,y,2.71,.186,5.42,'rock',8)
+            cyl(u,y,5.24,.2,.38,'shade',8,.352)
+            cyl(u,y,.22,.302,.41,'shade',8,.216)
+            block(u,y,.52,.52)
+
+
 def build():
     import sanctum
     with frame(0,139,25):
@@ -650,4 +690,5 @@ def build():
             front_belfry(s)
             gallery(s)
             transept(s)
+            _choir_loft(s)
         sanctum.build()

@@ -222,7 +222,7 @@ fn guide(commands: &mut Commands, font: &Handle<Font>, cn: bool, size: Vec2) {
             "Space   Q   G",
         ),
         (
-            "自动巡行   /   前往游泳码头",
+            "自动巡行   /   前往划船与游泳码头",
             "Auto-walk   /   Travel to pier",
             "X   J",
         ),
@@ -236,7 +236,11 @@ fn guide(commands: &mut Commands, font: &Handle<Font>, cn: bool, size: Vec2) {
             "Climb up or down   /   Traverse",
             "W S   A D",
         ),
-        ("开关门（步骑皆可）", "Open or close door (foot/horse)", "E"),
+        (
+            "开关门窗   /   上下船",
+            "Doors, windows or board / leave",
+            "E",
+        ),
         ("视角与地图", "CAMERA & MAP", ""),
         (
             "鸟瞰与漫游切换   /   人物视角",
@@ -445,19 +449,7 @@ fn district(view: &View, cn: bool) -> &'static str {
     name[usize::from(!cn)]
 }
 
-fn interaction_kind_label(kind: auremont_proto::InteractionKind, cn: bool) -> &'static str {
-    use auremont_proto::InteractionKind;
-    match (kind, cn) {
-        (InteractionKind::Greet, true) => "问候",
-        (InteractionKind::Greet, false) => "Greet",
-        (InteractionKind::Gift, true) => "赠礼",
-        (InteractionKind::Gift, false) => "Gift",
-        (InteractionKind::Dance, true) => "共舞",
-        (InteractionKind::Dance, false) => "Dance",
-        (InteractionKind::Protect, true) => "守护",
-        (InteractionKind::Protect, false) => "Protect",
-    }
-}
+use crate::interaction::interaction_kind_label;
 
 fn role_label(role: auremont_proto::CharacterRole, cn: bool) -> &'static str {
     match (role, cn) {
@@ -471,6 +463,7 @@ fn role_label(role: auremont_proto::CharacterRole, cn: bool) -> &'static str {
 fn action_hint(
     view: &View,
     town: &Town,
+    windows: &crate::casement::Windows,
     interaction: Option<&crate::interaction::InteractionState>,
     mount_catalog: Option<&crate::character::MountCatalog>,
     cn: bool,
@@ -515,6 +508,17 @@ fn action_hint(
             }
         }
     }
+    if let Some(message) = crate::boat::hint(view) {
+        return message[usize::from(!cn)].into();
+    }
+    if let Some(index) = view.window_target {
+        return if windows.is_open(index) {
+            tr("[ E ]   关窗", "[ E ]   Close window")
+        } else {
+            tr("[ E ]   开窗", "[ E ]   Open window")
+        }
+        .into();
+    }
     if view.horse_hint > 0. {
         return tr(
             "请在开阔的平地上下马",
@@ -526,7 +530,7 @@ fn action_hint(
         return tr("请退后一步，给门留出空间", "Step back to clear the door").into();
     }
     if view.mounted {
-        if let Some(i) = town.near(view.pos, view.direction()) {
+        if let Some(i) = view.near_door(town) {
             let d = &town.doors[i];
             let act = if d.open {
                 tr("关门", "Close")
@@ -565,7 +569,7 @@ fn action_hint(
             "C  Climb down    Move out + Space  Dive in",
         ),
         _ => {
-            if let Some(i) = town.near(view.pos, view.direction()) {
+            if let Some(i) = view.near_door(town) {
                 let d = &town.doors[i];
                 let act = if d.open {
                     tr("关门", "Close")
@@ -638,6 +642,7 @@ pub struct HudState<'w> {
     climate: Res<'w, Climate>,
     daylight: Res<'w, crate::sky::Daylight>,
     town: Res<'w, Town>,
+    windows: Res<'w, crate::casement::Windows>,
     atlas: Res<'w, crate::atlas::Atlas>,
     mix: Res<'w, crate::audio::Mix>,
     storm: Res<'w, crate::lightning::Storm>,
@@ -935,6 +940,11 @@ pub fn refresh(
             Panel::Help if size.x < 780. => {
                 tr("M 地图    O 时段    F1 操作指南", "M Map    O Time    F1 Controls").into()
             }
+            Panel::Help if view.aerial && !hud.network.as_deref().is_some_and(|net| net.is_active_or_connecting()) => tr(
+                "拖动旋转   滚轮缩放     Enter 步行     E 开关全城窗户     M 地图     F1 指南",
+                "Drag orbit   Scroll zoom    Enter Walk    E All windows    M Map    F1 Controls",
+            )
+            .into(),
             Panel::Help if view.aerial => tr(
                 "拖动旋转   滚轮缩放     |     Enter 步行     M 地图     O 昼夜     F 天气     F1 指南",
                 "Drag orbit   Scroll zoom    Enter Walk    M Map    O Time    F Weather    F1 Controls",
@@ -981,6 +991,7 @@ pub fn refresh(
             Panel::Action => action_hint(
                 view,
                 town,
+                &hud.windows,
                 hud.interaction.as_deref(),
                 hud.mount_catalog.as_deref(),
                 cn,

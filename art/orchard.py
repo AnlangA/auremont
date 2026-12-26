@@ -1,6 +1,7 @@
 """The Poirier valley. Open cider hall, double mill crossing and orchard market."""
 from atelier import *
 import atelier
+import stairs
 from woodland import fir
 from garden import _spray, bed
 
@@ -131,6 +132,8 @@ def _hall():
     with frame(31,28):
         atelier.roof(0,0,22,23.8)
         box(0,0,-.058,22.1,23.54,.151,'floor')
+        # Overlook beside the winding press, with the loading lane left open.
+        stairs.loft(3.17,-2.1,.018,0,1.38,7.7,4.25,3.1,2.05)
         for y in (-11,-5.5,0,5.5,11):
             for s in (-1,1):
                 x=s*10

@@ -1,5 +1,6 @@
 """Saint Aurelia • gilded rose, lancet windows, open belfry and ribbed vaults."""
 import atelier
+import stairs
 from atelier import *
 
 _BAYS = [.44 + i*4.34 for i in range(6)]
@@ -21,33 +22,36 @@ def _rose(y,z,s):
     with frame(0,y,z):
         beam((0,.04,0),(0,-.18,0),s*1.09,'shade',32)
         beam((0,-.18,0),(0,-.26,0),s*1.025,'light',32)
-        _roundel(0,0,-.266,.949*s,'navy',48)
-        _wheel(0,0,-.27,.977*s,.035*s,'gold',48)
-        _wheel(0,0,-.272,.609*s,.045*s,'light',36)
         for i in range(12):
             a=i*pi/6
-            for r,e,h,w,n,m in (
-                (.391, a, .174, .085, 10, _PANES[(i%3)*2+1]),
-                (.763, a, .144, .102, 10, _PANES[(i%3)*2]),
-                (.755, a+pi/12, .146, .083, 8, _PANES[(i+3)%6])):
-                outline=[]
-                for j in range(n):
-                    u = r+h*cos(tau*j/n)
-                    v = w*sin(tau*j/n)
-                    outline.append((s*(u*cos(e)-v*sin(e)), -.29,
-                                    s*(u*sin(e)+v*cos(e))))
-                face(outline,m)
-                _roundel(s*r*cos(e),s*r*sin(e),-.299,s*.035, 'glow' if i%3==0 else 'gold',6)
-            points=[]
-            for r,b in ((.2,-.019),(.9,-.008),(.9,.008),(.2,.019)):
-                points.append((s*r*cos(a+b+pi/24),-.311,s*r*sin(a+b+pi/24)))
-            face(points,'gold')
             _roundel(s*.99*cos(a),s*.99*sin(a),-.315,.035*s,'light',8)
-        _roundel(0,0,-.313,s*.235,'light',24)
-        _roundel(0,0,-.32,s*.197,'red',24)
-        face([(s*r*cos(i*pi/8),-.325,s*r*sin(i*pi/8))
-              for i in range(16) for r in [.19 if i%2==0 else .095]],'gold')
-        _roundel(0,0,-.333,s*.073,'glow',12)
+        with sash(0,-.266,-.949*s,1.898*s,1.898*s,round_pane=True):
+            _roundel(0,0,-.266,.949*s,'navy',48)
+            _wheel(0,0,-.27,.977*s,.035*s,'gold',48)
+            _wheel(0,0,-.272,.609*s,.045*s,'light',36)
+            for i in range(12):
+                a=i*pi/6
+                for r,e,h,w,n,m in (
+                    (.391, a, .174, .085, 10, _PANES[(i%3)*2+1]),
+                    (.763, a, .144, .102, 10, _PANES[(i%3)*2]),
+                    (.755, a+pi/12, .146, .083, 8, _PANES[(i+3)%6])):
+                    outline=[]
+                    for j in range(n):
+                        u = r+h*cos(tau*j/n)
+                        v = w*sin(tau*j/n)
+                        outline.append((s*(u*cos(e)-v*sin(e)), -.29,
+                                        s*(u*sin(e)+v*cos(e))))
+                    face(outline,m)
+                    _roundel(s*r*cos(e),s*r*sin(e),-.299,s*.035, 'glow' if i%3==0 else 'gold',6)
+                points=[]
+                for r,b in ((.2,-.019),(.9,-.008),(.9,.008),(.2,.019)):
+                    points.append((s*r*cos(a+b+pi/24),-.311,s*r*sin(a+b+pi/24)))
+                face(points,'gold')
+            _roundel(0,0,-.313,s*.235,'light',24)
+            _roundel(0,0,-.32,s*.197,'red',24)
+            face([(s*r*cos(i*pi/8),-.325,s*r*sin(i*pi/8))
+                  for i in range(16) for r in [.19 if i%2==0 else .095]],'gold')
+            _roundel(0,0,-.333,s*.073,'glow',12)
 
 
 def _point(r,b,h):
@@ -61,26 +65,27 @@ def _lancet(w=2.15,h=5.55,z=1.97):
     outer=_point(r+.145,z,h+.225)
     inner=_point(r,z,h)
     solid(outer,-.005,-.123,'light')
-    face([(x,-.13,t) for x,t in inner],'navy')
     box(0,-.088,z-.036,w+.52,.31,.17,'shade')
     box(0,-.13,z+.045,w+.39,.23,.12,'light')
-    for s in (-1,1):
-        with frame(s*.48*r,-.143):
-            sm=.423*r
-            face([(x,0,t) for x,t in _point(sm,z+.18,h-1.49*r-.14)],
-                 _PANES[0 if s==1 else 3])
-            dz=(h-1.83*r-.29)/4
-            for j in range(4):
-                mid=z+.19+dz*(j+.5)
-                face([(0,-.01,mid-.43*dz),(sm*.88,-.01,mid),(0,-.01,mid+.43*dz),
-                      (-sm*.88,-.01,mid)],_PANES[(j+s)%6])
-                _roundel(0,mid,-.02,sm*.21,'glow' if j%2==0 else 'gold',6)
-    box(0,-.166,z+(h-1.32*r)/2,.086,.074,h-1.32*r,'light')
-    tz=z+h-1.03*r
-    _wheel(0,tz,-.165,.414*r,.055*r,'light',12)
-    for i in range(4):
-        _roundel(.164*r*cos(i*pi/2),tz+.164*r*sin(i*pi/2),-.172,.142*r,'#e69e32',8)
-    _roundel(0,tz,-.175,.11*r,'glow',8)
+    with sash(0,-.13,z,w,h,opening=h-r*sqrt(3)):
+        face([(x,-.13,t) for x,t in inner],'navy')
+        for s in (-1,1):
+            with frame(s*.48*r,-.143):
+                sm=.423*r
+                face([(x,0,t) for x,t in _point(sm,z+.18,h-1.49*r-.14)],
+                     _PANES[0 if s==1 else 3])
+                dz=(h-1.83*r-.29)/4
+                for j in range(4):
+                    mid=z+.19+dz*(j+.5)
+                    face([(0,-.01,mid-.43*dz),(sm*.88,-.01,mid),(0,-.01,mid+.43*dz),
+                          (-sm*.88,-.01,mid)],_PANES[(j+s)%6])
+                    _roundel(0,mid,-.02,sm*.21,'glow' if j%2==0 else 'gold',6)
+        box(0,-.166,z+(h-1.32*r)/2,.086,.074,h-1.32*r,'light')
+        tz=z+h-1.03*r
+        _wheel(0,tz,-.165,.414*r,.055*r,'light',12)
+        for i in range(4):
+            _roundel(.164*r*cos(i*pi/2),tz+.164*r*sin(i*pi/2),-.172,.142*r,'#e69e32',8)
+        _roundel(0,tz,-.175,.11*r,'glow',8)
 
 
 def _finial(x,y,z,s):
@@ -192,11 +197,8 @@ def _shell():
             y=_BAYS[i]+2.17
             with frame(6.8*s,y,0,s*pi/2):
                 _lancet(2.285,6.27,1.556)
-            with frame(6.265*s,y,0,-s*pi/2):
-                _lancet(2.275,5.814,1.56)
-        for y,a in ((22.656,pi),(22.108,0),(.287,pi)):
-            with frame(4.738*s,y,0,a):
-                _lancet(1.91,5.88,1.92)
+        with frame(4.738*s,22.656,0,pi):
+            _lancet(1.91,5.88,1.92)
         for y in (-.464,22.827):
             bar((s*6.972,y,9.015),(0,y,15.15),.229,.27,'light')
         for z,r,h,m in ((1.435,.176,2.87,'light'),(2.824,.265,.227,'shade'),
@@ -209,9 +211,7 @@ def _shell():
     box(0,11.2,15.158,.28,23.65,.26,'copper')
     _rose(-.28,7.596,2.285)
     with frame(0,0,a=pi):
-        _rose(-.28,7.596,2.285)
         _rose(-22.653,7.31,2.81)
-    _rose(22.097,7.31,2.89)
     for h,m in ((4.505,'shade'),(4.664,'light')):
         box(0,-.364,h,4.52,.273,.15,m)
     box(0,-.249,10.281,6.52,.42,.18,'light')
@@ -246,8 +246,8 @@ def _vaults():
                     y1=y-2.17+s*2.17*abs(xx)/6.283
                     beam((x,y0,z),(xx,y1,zz),.142,'shade',5)
         for y in _BAYS[1:-1]:
-            bar((side*5.91,y,3.328),(side*5.378,y,3.328),.083,.132,'iron')
-            lantern(side*5.392,y,3.043)
+            bar((side*5.91,y,3.328),(side*5.645,y,3.328),.083,.132,'iron')
+            lantern(side*5.659,y,3.043)
     for y in _BAYS[:-1]:
         cyl(0,y+2.17,12.053,.363,.374,'gold',8,.379)
     box(0,11.185,12.034,.277,21.87,.342,'light')
@@ -277,18 +277,18 @@ def _corona(y):
 
 def _pew(x,y):
     with frame(x,y):
-        block(0,0,3.115,.644)
-        box(0,0,.496,3.126,.525,.109,'oak')
-        box(0,-.267,.758,3.122,.102,.771,'oak')
-        box(0,-.267,1.101,3.157,.13,.112,'timber')
-        box(0,-.337,.922,3.165,.035,.033,'pine')
-        box(0,-.151,.291,2.971,.117,.185,'timber')
+        block(0,0,2.315,.644)
+        box(0,0,.496,2.326,.525,.109,'oak')
+        box(0,-.267,.758,2.322,.102,.771,'oak')
+        box(0,-.267,1.101,2.357,.13,.112,'timber')
+        box(0,-.337,.922,2.365,.035,.033,'pine')
+        box(0,-.151,.291,2.171,.117,.185,'timber')
         for s in (-1,1):
-            box(s*1.513,0,.436,.125,.537,.789,'timber')
-            box(s*1.513,-.245,.961,.142,.179,.558,'timber')
-            ball(s*1.513,-.245,1.217,.117,.117,.116,'pine',6)
-            box(s*1.513,.012,.813,.174,.58,.078,'oak')
-            box(s*1.513,0,.088,.168,.65,.145,'oak')
+            box(s*1.113,0,.436,.125,.537,.789,'timber')
+            box(s*1.113,-.245,.961,.142,.179,.558,'timber')
+            ball(s*1.113,-.245,1.217,.117,.117,.116,'pine',6)
+            box(s*1.113,.012,.813,.174,.58,.078,'oak')
+            box(s*1.113,0,.088,.168,.65,.145,'oak')
 
 
 def _interior():
@@ -305,7 +305,7 @@ def _interior():
         for j in range(8):
             box(s*.938,1.014+2.17*j,.073,.127,.127,.012,'gold',pi*.25)
         for i in range(7):
-            _pew(3.297*s,4.011+i*1.734)
+            _pew(2.897*s,4.011+i*1.734)
         # Slender standing candlesticks either side of the choir.
         for j in (-1,1):
             u=3.913*s
@@ -343,7 +343,28 @@ def _interior():
     lights.append((*atelier._world(0,18.92,3.88),515))
 
 
+def _singers_gallery():
+    """A timber choir balcony above the door, under the rose window."""
+    group('Saint Aurelia / Singers gallery')
+    z = 4.78
+    stairs.gallery(0,1.75,z,11.74,2.9)
+    stairs.rail((-4.17,3.16,z),(4.17,3.16,z))
+    box(0,3.16,z-.245,11.74,.185,.19,'timber')
+    box(0,3.265,z-.225,11.74,.04,.057,'gold')
+    for side in (-1,1):
+        stairs.flight(side*4.81,10.6,.042,pi,1.28,7.4,z-.042)
+        stairs.rail((side*5.45,3.16,z),(side*5.82,3.16,z))
+        x = side*2.71
+        block(x,2.97,.36,.36)
+        cyl(x,2.97,2.24,.173,4.48,'timber',8)
+        cyl(x,2.97,.22,.24,.398,'oak',8,.196)
+        for s in (-1,1):
+            bar((x,2.97,3.51),(x+.98*s,2.97,4.56),.152,.157,'oak')
+        banner(x,3.32,z-.18,.74,1.36)
+
+
 def build():
     _shell()
     _vaults()
     _interior()
+    _singers_gallery()

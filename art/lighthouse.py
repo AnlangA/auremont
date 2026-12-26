@@ -1,6 +1,7 @@
 """The Meridian Light. A neoclassical sea museum supporting a ringed beacon."""
 from atelier import *
 import atelier
+import stairs
 
 VERMILION = '#9b3c2b'
 RUST = '#87362a'
@@ -38,7 +39,19 @@ def _lantern_room():
     _turn([(2.92,32.84,None),(3.17,33.12,'copper'),(3.16,33.32,'gold'),
             (3.54,33.55,'shade'),(4.34,34.04,'stone'),(4.44,34.12,'copper'),
             (4.44,34.38,'iron'),(4.48,34.42,'gold')])
-    cyl(0,0,34.44,4.47,.06,'copper',32)
+    # The deck surrounds the last return flight. Keep the exit in line
+    # with the opening between the brass drum and the gallery.
+    for i in range(32):
+        outline=[]
+        for j in (i,i+1):
+            a=tau*j/32
+            x,y=cos(a),sin(a)
+            r=1.4/max(abs(x),abs(y))
+            outline.extend([(r*x,r*y,34.47),(4.47*x,4.47*y,34.47)])
+        face([outline[k] for k in (0,1,3,2)],'copper')
+    stairs.gallery(-.7,0,34.47,1.4,2.8,'copper')
+    stairs.rail((0,-1.4,34.47),(0,1.4,34.47))
+    stairs.rail((0,1.4,34.47),(1.4,1.4,34.47))
     for i in range(32):
         with frame(0,0,0,i*tau/32):
             if i%2==0:
@@ -47,26 +60,34 @@ def _lantern_room():
             ball(0,-4.27,35.65,.078,.078,.106,'gold',6)
             for h in (34.72,35.05,35.54):
                 beam((0,-4.27,h),(4.27*sin(pi/16),-4.27*cos(pi/16),h),.039,'iron',5)
-    cyl(0,0,35.04,2.68,1.23,'iron',16)
-    cyl(0,0,35.12,2.71,.68,'copper',16)
-    for z in (34.68,35.56,39.58):
-        cyl(0,0,z,2.82,.14,'gold',16)
+    for i in range(2,15):
+        for radius,lo,hi,metal in ((2.68,34.47,35.65,'iron'),(2.71,34.78,35.46,'copper'),
+                                   (2.82,34.61,34.75,'gold'),(2.82,35.49,35.63,'gold')):
+            face([(radius*sin(a),-radius*cos(a),z)
+                  for a,z in ((i*pi/8,lo),((i+1)*pi/8,lo),((i+1)*pi/8,hi),(i*pi/8,hi))],metal)
+    cyl(0,0,39.58,2.82,.14,'gold',16)
     for i in range(16):
         with frame(0,0,0,i*tau/16):
-            cyl(0,-2.59,37.58,.082,4.1,'iron',8)
+            if i not in (0,1):
+                cyl(0,-2.59,37.58,.082,4.1,'iron',8)
             for h in (36.25,38.81):
-                beam((0,-2.59,h),(.991,-2.393,h),.038,'gold',5)
+                if h>37 or i not in (15,0,1):
+                    beam((0,-2.59,h),(.991,-2.393,h),.038,'gold',5)
             if i%4==2:
                 bar((0,-2.59,35.59),(.991,-2.393,39.53),.068,.069,'iron')
             # Solid backing in the rear quarter reflects light from the lens.
             if i in (6,7,8,9):
                 face([(0,-2.59,35.59),(.991,-2.393,35.59),(.991,-2.393,39.54),(0,-2.59,39.54)],'copper')
-    # Rounded central lamp surrounded by stepped Fresnel prisms.
-    ball(0,0,37.57,1.47,1.47,1.98,'glow',20)
+    # Suspend the Fresnel lens above head height at the stair exit.
+    cyl(0,0,36.66,1.73,.11,'copper',20)
+    for i in range(4):
+        a=i*pi/2+pi/4
+        cyl(1.65*cos(a),1.65*sin(a),38.1,.046,2.84,'iron',8)
+    ball(0,0,38.09,1.47,1.47,1.39,'glow',20)
     for j in range(-8,9):
         r=1.12+.58*cos(j*.185)
-        cyl(0,0,37.57+j*.214,r,.185,'glow',24,r-.073)
-        cyl(0,0,37.48+j*.214,r,.03,'gold',24)
+        cyl(0,0,38.09+j*.16,r,.14,'glow',24,r-.073)
+        cyl(0,0,38.02+j*.16,r,.025,'gold',24)
     _turn([(2.44,39.54,None),(3.11,39.68,'iron'),(3.12,39.8,'gold'),(2.78,39.95,'copper'),
             (2.68,40.23,'copper'),(2.42,40.88,'copper'),(1.96,41.37,'copper'),
             (1.16,41.95,'copper'),(.55,42.22,'copper'),(.43,42.67,'iron'),(.32,42.78,'gold')])
@@ -85,8 +106,33 @@ def _lantern_room():
     ball(0,0,45.22,.13,.13,.21,'gold',8)
 
 
+def _keeper_stairs():
+    # Enter beside the cannon, then turn left onto twelve alternating
+    # flights. Even the uppermost landings fit the taper of the shaft.
+    stairs.flight(8.76,-3.04,0,pi/2,1.24,11.05,8.655)
+    stairs.rail((-2.29,-2.36,8.655),(3.15,-2.36,8.655))
+    stairs.rail((-2.29,-3.72,8.655),(3.15,-3.72,8.655))
+    stairs.rail((3.15,-3.72,8.655),(3.15,-2.36,8.655))
+    rise=(34.47-8.655)/12
+    for i in range(12):
+        sign=1 if i%2==0 else -1
+        z=8.655+i*rise
+        stairs.flight(-sign*.63,-sign*1.4,z,0 if sign==1 else pi,1.14,2.8,rise)
+        if i==11:
+            break
+        top=z+rise
+        stairs.gallery(0,sign*1.9,top,2.46,1)
+        stairs.rail((-1.23,sign*2.4,top),(1.23,sign*2.4,top))
+        for x in (-1.23,1.23):
+            stairs.rail((x,sign*1.4,top),(x,sign*2.4,top))
+        if i%2==0:
+            lantern(1.23,sign*2.4,top+1.36)
+            lights.append((*atelier._world(1.23,sign*2.4,top+1.36),265))
+
+
 def _beacon():
     group('District • Meridian daymark')
+    _keeper_stairs()
     _turn([(5.62,8,None),(5.62,8.5,'rock'),(5.43,8.6,'light'),(5.38,8.82,'shade'),
             (5.19,8.9,'copper'),(5.15,9.1,'gold'),(4.99,9.27,'shade'),(4.87,12.4,'stone'),
             (5.08,12.51,'light'),(5.08,12.72,'shade'),(4.68,13.13,'light'),(4.4,13.36,'copper')])
@@ -115,10 +161,11 @@ def _beacon():
         for k in range(4):
             with frame(0,0,0,(k+(.5 if j%2 else 0))*pi/2):
                 rr=r(z+1.93)
-                arch(0,-rr,z+1.04,.85,1.73,.21,'glass')
+                with sash(0,-rr,z+1.04,.85,1.73,arched=True):
+                    arch(0,-rr,z+1.04,.85,1.73,.21,'glass')
+                    box(0,-rr-.154,z+1.82,.047,.074,1.61,'iron')
+                    box(0,-rr-.157,z+2.13,.84,.076,.06,'iron')
                 trim(0,-rr-.034,z+1.04,.85,1.73,.31,.127,'light')
-                box(0,-rr-.154,z+1.82,.047,.074,1.61,'iron')
-                box(0,-rr-.157,z+2.13,.84,.076,.06,'iron')
                 box(0,-rr-.131,z+.995,1.34,.43,.14,'shade')
     _lantern_room()
 
@@ -211,7 +258,9 @@ def _shell():
         box(13*side,0,3.72,.56,14.56,7.44,'stone')
         block(13*side,0,.56,14.56)
     box(0,0,-.034,26,14,.12,'floor')
-    box(0,0,7.33,26,14,.18,'timber')
+    # Cut the same opening through the coffers, ceiling and beacon plinth.
+    stairwell=(.43,-3.04,5.44,1.36)
+    stairs.slab(0,0,7.42,26,14,*stairwell,'timber',.18)
     for x,y,a,length,cols in [(0,-7,0,26,8),(0,7,pi,26,8),(13,0,pi/2,14,4),(-13,0,-pi/2,14,4)]:
         with frame(x,y,0,a):
             for z,h,d,m in ((.41,.82,.88,'rock'),(.885,.15,1.03,'light'),(6.49,.41,.8,'light'),
@@ -234,17 +283,16 @@ def _shell():
                 if (abs(xx)<3 and abs(y)>0): continue
                 window(xx,-.31,1.37,1.72,4.26)
                 with frame(xx,.29,0,pi):
-                    arch(0,-.055,1.33,1.69,4.27,.094,'#8bb4c1')
-                    trim(0,-.032,1.33,1.69,4.27,.26,.17,'oak')
-                    box(0,-.13,3.43,.089,.074,4.19,'oak')
-                    for h in (2.43,3.58,4.74):box(0,-.13,h,1.69,.075,.067,'oak')
+                    trim(0,-.032,1.37,1.72,4.26,.26,.17,'oak')
+                    box(0,-.09,1.31,2.17,.32,.12,'oak')
             for i in range(cols*5):
                 box((i+.5)*length/(cols*5)-length/2,-.42,6.57,.22,.32,.26,'light')
     # Framed coffered roof and a tall verdigris hip over the nave.
     for x in (-12,-9,-6,-3,0,3,6,9,12):
-        box(x,0,7.04,.24,14,.41,'oak')
-        box(x,0,6.84,.12,14,.07,'gold')
-    for y in (-6,-3,0,3,6):box(0,y,7.06,26,.19,.33,'oak')
+        stairs.slab(x,0,7.245,.24,14,*stairwell,'oak',.41)
+        stairs.slab(x,0,6.875,.12,14,*stairwell,'gold',.07)
+    for y in (-6,-3,0,3,6):
+        stairs.slab(0,y,7.225,26,.19,*stairwell,'oak',.33)
     for s in (-1,1):
         face([(-13.86,s*7.86,7.28),(13.86,s*7.86,7.28),(10.55,s*4.77,8.61),(-10.55,s*4.77,8.61)],'blue')
         face([(13.86*s,-7.86,7.28),(13.86*s,7.86,7.28),(10.55*s,4.77,8.61),(10.55*s,-4.77,8.61)],'blue')
@@ -254,8 +302,8 @@ def _shell():
             ball(13.04*s,q*7,8.73,.18,.18,.23,'gold')
         for i in range(-10,11):
             beam((1.26*i,s*7.85,7.29),(.95*i,s*4.77,8.62),.043,'copper',4)
-    box(0,0,8.59,21.1,9.54,.13,'copper')
-    cyl(0,0,8.31,5.72,.75,'rock',24)
+    stairs.slab(0,0,8.655,21.1,9.54,*stairwell,'copper',.13)
+    _turn([(5.72,7.935,None),(5.72,8.655,'rock'),(5.5,8.655,'rock')],24)
     # Deep entrance portico.
     for side in (-1,1):
         for xx in (2.73,4.98):
@@ -339,7 +387,7 @@ def _collections():
                 for i in range(4):
                     with frame(0,0,0,i*pi/4):
                         _wheel(0,0,2.75,1.113,'gold',.018,24)
-        with frame(s*8.89,-3.87,0,pi):
+        with frame(s*10.6,-3.87,0,pi):
             _cannon()
         with frame(s*8.18,6.21,1.15):
             _anchor(1.41,'iron')

@@ -1,6 +1,7 @@
 """The Apiaries of St. Ambrose, with a mead-brewing hall under a gilded skep."""
 from atelier import *
 import atelier, garden
+import stairs
 from woodland import fir
 
 AMBER='#b9651c'
@@ -97,12 +98,8 @@ def _structure():
                     box(u+side*1.43,0,3.67,.19,.72,5.85,'timber')
                     bar((u+side*1.43,0,5.6),(u+side*2.27,0,6.5),.19,.68,'timber')
                 with frame(u,.27,0,pi):
-                    arch(0,-.021,1.73,1.9,3.98,.12,'glow')
-                    trim(0,-.123,1.73,1.9,3.98,.17,.155,'oak')
-                    for q in (-.46,0,.46):
-                        box(q,-.14,3.6,.072,.08,3.83,'timber')
-                    for q in (2.41,3.17,3.93,4.71):
-                        box(0,-.14,q,1.91,.08,.047,'timber')
+                    trim(0,-.061,1.5,1.94,4.31,.17,.155,'oak')
+                    box(0,-.085,1.44,2.37,.32,.12,'timber')
             for i in range(-3,4):
                 u=length*i/7
                 bar((u,-.31,6.21),(u,-1.01,7.2),.211,.246,'timber')
@@ -163,6 +160,8 @@ def _press():
 
 
 def _inside():
+    # The eastern press and display table move inward to clear the honey loft.
+    stairs.loft(6.5, 2.1, 0, 0, 1.71, 6, 3.62, 2.91, 3.83)
     box(0,6.29,.047,3.16,12.1,.021,PETROL)
     for s in (-1,1):
         for t in (.97,1.43):
@@ -177,7 +176,7 @@ def _inside():
         for s in (-1,1):
             bar((s*8.94,y,4.33),(s*6.51,y,6.79),.323,.3,'timber')
     for y in (4,10):
-        for x in (-4.2,4.2):
+        for x in (-4.2,3.5):
             beam((x,y,6.98),(x,y,4.65),.07,'iron')
             cyl(x,y,4.614,.978,.137,'gold',6)
             cyl(x,y,4.531,.781,.049,'timber',6)
@@ -189,7 +188,7 @@ def _inside():
                 ball(u,v,5.107,.05,.05,.116,'glow',6)
             lights.append((*atelier._world(x,y,4.32),855))
     for s in (-1,1):
-        with frame(s*6.56,6.42,0,-s*pi*.5):
+        with frame(-6.56 if s<0 else 4.11,6.42,0,-s*pi*.5):
             _press()
         with frame(s*4.88,12.978):
             block(0,0,4.95,1.1)
@@ -204,7 +203,7 @@ def _inside():
             box(0,-.081,3.02,5.22,1.16,.21,'pine')
             for k in range(3):
                 _skep((k-1)*1.32,0,3.125,.926)
-        with frame(s*5.22,2.82):
+        with frame(-5.22 if s<0 else 4.09,2.82):
             block(0,0,2.43,1.21)
             for u in (-1,1):
                 for v in (-1,1): box(u*.997,v*.411,.564,.12,.14,1.126,'timber')

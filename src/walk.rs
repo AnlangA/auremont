@@ -16,6 +16,7 @@ const GRID_SIZE: f32 = 4.0;
 struct Cell {
     blocks: Vec<usize>,
     doors: Vec<usize>,
+    stairs: Vec<usize>,
 }
 
 fn cell_at(pos: Vec2) -> IVec2 {
@@ -26,7 +27,33 @@ fn cell_at(pos: Vec2) -> IVec2 {
 pub struct Town {
     pub doors: Vec<Door>,
     blocks: Vec<Block>,
+    stairs: Vec<Flight>,
     grid: HashMap<IVec2, Cell>,
+}
+
+/// A flight begins at the bottom riser. Overlapping flights in a stairwell
+/// share XY coordinates, so the approach height selects the correct storey.
+struct Flight {
+    start: Vec2,
+    uphill: Vec2,
+    base: f32,
+    width: f32,
+    run: f32,
+    rise: f32,
+}
+
+impl Flight {
+    fn height(&self, pos: Vec2, feet: f32) -> Option<f32> {
+        let offset = pos - self.start;
+        let along = offset.dot(self.uphill);
+        if along < 0. || along > self.run || self.uphill.perp_dot(offset).abs() > self.width * 0.5 {
+            return None;
+        }
+        // Follow the pitch through the middle of each tread, so walking does
+        // not jerk the camera or lose contact between closely spaced steps.
+        let height = self.base + self.rise * along / self.run;
+        ((height - feet).abs() <= 0.34).then_some(height)
+    }
 }
 
 #[derive(Deserialize)]
@@ -155,6 +182,8 @@ impl Town {
         struct Layout {
             blocks: Vec<[f32; 5]>,
             doors: Vec<Door>,
+            #[serde(default)]
+            stairs: Vec<[f32; 7]>,
         }
         let layout: Layout = serde_json::from_str(json).expect("Invalid town layout");
         let blocks: Vec<_> = layout.blocks.into_iter().map(Block::new).collect();
@@ -182,11 +211,46 @@ impl Town {
             let extent = (0.5 * d.w).hypot(d.length()) + RADIUS + HALF_THICKNESS;
             index(d.center(), Vec2::splat(extent), i, true);
         }
+        let mut stairs = Vec::with_capacity(layout.stairs.len());
+        for [x, y, base, angle, width, run, rise] in layout.stairs {
+            let start = Vec2::new(x, y);
+            let uphill = Vec2::from_angle(angle).perp();
+            let end = start + uphill * run;
+            let margin = Vec2::splat(width * 0.5);
+            let lo = cell_at(start.min(end) - margin);
+            let hi = cell_at(start.max(end) + margin);
+            for y in lo.y..=hi.y {
+                for x in lo.x..=hi.x {
+                    grid.entry(IVec2::new(x, y))
+                        .or_default()
+                        .stairs
+                        .push(stairs.len());
+                }
+            }
+            stairs.push(Flight {
+                start,
+                uphill,
+                base,
+                width,
+                run,
+                rise,
+            });
+        }
         Self {
             blocks,
             doors: layout.doors,
+            stairs,
             grid,
         }
+    }
+
+    pub fn stair_height(&self, pos: Vec2, feet: f32) -> Option<f32> {
+        self.grid
+            .get(&cell_at(pos))?
+            .stairs
+            .iter()
+            .filter_map(|&index| self.stairs[index].height(pos, feet))
+            .min_by(|a, b| (a - feet).abs().total_cmp(&(b - feet).abs()))
     }
 
     pub fn slide(&self, mut pos: Vec2, delta: Vec2) -> Vec2 {

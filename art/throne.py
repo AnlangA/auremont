@@ -1,5 +1,6 @@
 """The star vault, great banquet table and royal library of Auremont."""
 from atelier import *
+import stairs
 
 AZURE = '#3675ac'
 AQUA = '#58b4c5'
@@ -13,46 +14,52 @@ def rosette(z, r, y):
     def point(a, width, offset):
         return (r * width * cos(a), y - offset, z + r * width * sin(a))
 
-    for i in range(12):
-        a, b = i * pi / 6, (i + 1) * pi / 6
-        c = (a + b) / 2
-        for t, d, m in ((1.12, 0, 'light'), (1.05, .04, 'shade'),
-                        (.99, .07, 'gold'), (.94, .09, INK), (.34, .15, 'gold'),
-                        (.29, .17, WINE)):
-            face([point(a, t, d), point(c, t, d), point(b, t, d), point(0, 0, d)], m)
-        face([point(c, .32, .11), point(a+.027, .67, .11), point(c, .91, .11),
-              point(b-.027, .67, .11)], AZURE if i % 2 else AQUA)
-        face([point(c, .45, .12), point(a+.15, .66, .12), point(c, .82, .12),
-              point(b-.15, .66, .12)], 'glow' if i % 2 else 'navy')
-        face([point(a, .68, .115), point(a-.16, .89, .115),
-              point(a+.16, .89, .115)], 'red')
-        face([point(a, .27, .18), point(c, .125, .18), point(0, 0, .18),
-              point(a-pi/12, .125, .18)], 'glow')
+    for t, d, m in ((1.12, 0, 'light'), (1.05, .04, 'shade'), (.99, .07, 'gold')):
+        face([point(i*pi/12,t,d) for i in range(24)],m)
+    with sash(0,y-.09,z-r*.94,1.88*r,1.88*r,round_pane=True):
+        for i in range(12):
+            a, b = i * pi / 6, (i + 1) * pi / 6
+            c = (a + b) / 2
+            for t, d, m in ((.94, .09, INK), (.34, .15, 'gold'),
+                            (.29, .17, WINE)):
+                face([point(a, t, d), point(c, t, d), point(b, t, d), point(0, 0, d)], m)
+            face([point(c, .32, .11), point(a+.027, .67, .11), point(c, .91, .11),
+                  point(b-.027, .67, .11)], AZURE if i % 2 else AQUA)
+            face([point(c, .45, .12), point(a+.15, .66, .12), point(c, .82, .12),
+                  point(b-.15, .66, .12)], 'glow' if i % 2 else 'navy')
+            face([point(a, .68, .115), point(a-.16, .89, .115),
+                  point(a+.16, .89, .115)], 'red')
+            face([point(a, .27, .18), point(c, .125, .18), point(0, 0, .18),
+                  point(a-pi/12, .125, .18)], 'glow')
 
 
 def lancet(x, z, w, h):
     """Stained lancet facing into the room. The crown is narrower than an arch."""
-    for inset, y, m in ((0, 0, 'light'), (.063, -.025, 'shade'), (.114, -.04, INK)):
+    def layer(inset, y, m):
         a = (.5 - inset) * w
         b, t = z + inset*w, z + h - inset*w
         face([(x+u*a, y, v) for u,v in
               [(-1,b), (1,b), (1,t-1.56*a), (.87,t-.95*a),
                (.51,t-.41*a), (0,t), (-.51,t-.41*a), (-.87,t-.95*a), (-1,t-1.56*a)]], m)
 
-    for j in (-1,1):
-        a = .182*w
-        mid = x + j*a
-        b, t = z+.17*w, z+h-.68*w
-        face([(mid+u*a, -.058, v) for u,v in
-              [(-.9,b), (.9,b), (.9,t-.32*w), (0,t), (-.9,t-.32*w)]], AZURE)
-        for i in range(3):
-            d = (t - b - .22*w) / 3
-            p = b + (.5 + i) * d
-            face([(mid, -.07, p-.47*d), (mid+.14*w, -.07, p),
-                  (mid, -.07, p+.47*d), (mid-.14*w, -.07, p)],
-                 ('glow', AQUA, 'glow')[i])
-    face([(x, -.07, z+h-.87*w), (x+.16*w, -.07, z+h-.6*w),
-          (x, -.07, z+h-.32*w), (x-.16*w, -.07, z+h-.6*w)], 'red')
+    layer(0, 0, 'light')
+    layer(.063, -.025, 'shade')
+    with sash(x,-.04,z+.114*w,.772*w,h-.228*w,opening=h-.831*w):
+        layer(.114, -.04, INK)
+        for j in (-1,1):
+            a = .182*w
+            mid = x + j*a
+            b, t = z+.17*w, z+h-.68*w
+            face([(mid+u*a, -.058, v) for u,v in
+                  [(-.9,b), (.9,b), (.9,t-.32*w), (0,t), (-.9,t-.32*w)]], AZURE)
+            for i in range(3):
+                d = (t - b - .22*w) / 3
+                p = b + (.5 + i) * d
+                face([(mid, -.07, p-.47*d), (mid+.14*w, -.07, p),
+                      (mid, -.07, p+.47*d), (mid-.14*w, -.07, p)],
+                     ('glow', AQUA, 'glow')[i])
+        face([(x, -.07, z+h-.87*w), (x+.16*w, -.07, z+h-.6*w),
+              (x, -.07, z+h-.32*w), (x-.16*w, -.07, z+h-.6*w)], 'red')
     box(x, -.03, z, w*1.04, .19, .13, 'light')
 
 
@@ -120,16 +127,13 @@ def vault():
             for dx,dy in ((0,.29), (0,-.29), (-s*.29,0)):
                 cyl(x+dx,y+dy,3.03,.092,4.94,'light',6)
         with frame(7.55*s,0,0,-s*pi/2):
-            for k in (-1,0,1):
+            for k in (-1,1):
                 lancet(k*1.65,6.86,1.54,3.68-.34*abs(k))
-        box(s*5.85,0,10.88,3.8,15.8,.2,'shade')
+        stairs.slab(s*5.85,0,10.98,3.8,15.8,s*6.85,0,3.1,1.8,'shade',.2)
         for y in (-3.74,3.74):
             for orientation in (0,pi):
                 with frame(s*radius,y,0,orientation):
                     banner(0,-.45,5.77,1.14,3.26)
-    with frame(0,-8.04,0,pi):
-        for i in (-1,0,1):
-            lancet(i*1.75,6.42,1.56,3.89-.59*abs(i))
     chandelier(7.18,10.66,1.31,12)
 
 
@@ -245,8 +249,6 @@ def banquet():
     chandelier(4.32,6.97,1.03,10)
     for s in (-1,1):
         with frame(0,s*5.027,0,0 if s==1 else pi):
-            for i in (-3.6,-1.2,1.2):
-                lancet(i*s,1.72,1.61,4.03)
             box(-.96*s,0,.69,7.96,.12,1.3,'oak')
             box(-.96*s,0,1.33,7.96,.26,.11,'timber')
     block(0,0,6.28,3.48)
@@ -307,15 +309,11 @@ def library():
     beams()
     chandelier(4.69,6.97,.94,8)
     rng = random.Random(9816)
-    with frame(6.023,0,0,-pi/2):
-        for i in (-1,0,1):
-            lancet(i*1.05,1.27,.96,4.81-.54*abs(i))
     for s in (-1,1):
         with frame(0,s*5.032,0,0 if s==1 else pi):
             for i in (-3.6,-1.2,1.2):
                 with frame(i*s,0):
                     shelf(rng)
-                    lancet(0,3.89,1.17,2.08)
     box(0,0,.051,5.4,5.8,.025,'navy')
     for s in (-1,1):
         box(0,2.76*s,.068,5.14,.066,.015,'gold')

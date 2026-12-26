@@ -400,7 +400,6 @@ fn solve(
 
 fn gait(
     view: Res<View>,
-    time: Res<Time>,
     mounts: Option<Res<crate::character::Mounts>>,
     legacy_mode: Option<Res<crate::ranger::LegacyRangerMode>>,
     gallery: Option<Res<crate::gallery::Tour>>,
@@ -446,7 +445,7 @@ fn gait(
     };
     placement.translation = Vec3::new(p.x, height, -p.y);
     placement.rotation = Quat::from_rotation_y(-facing);
-    let torso = body(speed, phase, vertical, air, time.elapsed_secs());
+    let torso = body(speed, phase, vertical, air);
     let poses: [[_; 5]; 4] =
         std::array::from_fn(|leg| solve(leg, torso, speed, phase, vertical, air));
     for (part, mut transform) in &mut joints {

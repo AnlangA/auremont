@@ -2,6 +2,9 @@
 from atelier import *
 import atelier
 import garden
+import stairs
+
+STAIRWELL = (7.52, 1.675, 2.08, 5.75)
 
 
 def _square_roof(z, w, d, h, end_w, end_d, m):
@@ -73,7 +76,7 @@ def _turret(x,y,tall):
                     arch(0,-3.231,.426,.61,1.293,.064,'glass')
                     _pediment(0,-3.182,1.985,1.19,.586)
         c=h+9.67*f
-        cyl(0,0,c+.45,.437,.934,'glass',8)
+        lantern_glazing(c+.45,.437,.934)
         for i in range(8):
             a=tau*i/8
             cyl(.531*cos(a),.531*sin(a),c+.449,.062,.969,'light',6)
@@ -142,7 +145,10 @@ def _chateau():
                 _pediment(x,-.083,12.38,1.98,.752)
     for z,r,t,m in ((6.776,.63,.29,'shade'),(7.12,1.04,.292,'light'),(13.54,.83,.263,'shade'),
                     (13.89,1.21,.486,'light'),(14.19,1.57,.18,'timber')):
-        box(0,0,z,24+r,17.56+r,t,m)
+        if z<8:
+            stairs.slab(0,0,z+t/2,24+r,17.56+r,*STAIRWELL,m,t)
+        else:
+            box(0,0,z,24+r,17.56+r,t,m)
     # Central balcony above the porte-cochère.
     for s in (-1,1):
         for y in (-9.38,-10.97):
@@ -166,7 +172,9 @@ def _chateau():
     window(0,-8.779,7.29,4.134,4.86)
     _pediment(0,-8.91,12.683,7.179,2.416)
     with frame(0,8.779,0,pi):
-        for z in (1.17,7.97): window(0,0,z,4.03,4.77)
+        # A high transom lights the gallery above the fireplace.
+        window(0,0,3.96,2.78,2.07)
+        window(0,0,7.97,4.03,4.77)
     _square_roof(14.28,25.771,19.381,5.01,22.617,13.38,'slate')
     box(0,0,19.344,22.91,13.77,.2,'copper')
     _square_roof(19.439,22.914,13.77,2.76,15.108,.599,'blue')
@@ -205,6 +213,21 @@ def _pendant(x,y):
 def _gallery():
     group('March • Salon des miroirs')
     atelier.roof(0,0,24.2,17.59)
+    # The gilded cornice doubles as the upper salon floor.
+    stairs.well(STAIRWELL, 7.266, 10.5, 'marble')
+    with frame(0,0,7.266):
+        box(0,0,.014,9.44,11.38,.027,'navy')
+        for s in (-1,1):
+            box(4.52*s,0,.032,.056,11.13,.015,'gold')
+            box(0,5.47*s,.032,9.13,.056,.015,'gold')
+            with frame(0,s*3.45,-.52):
+                _pendant(0,0)
+                lights.append((*atelier._world(0,0,4.088),1060))
+        cyl(0,0,.034,2.57,.021,'gold',32)
+        cyl(0,0,.048,2.45,.019,'red',32)
+        for k in range(8):
+            with frame(0,0,0,k*pi/4):
+                face([(0,0,.06),(-.38,.79,.06),(0,2.29,.06),(.38,.79,.06)],'gold')
     box(0,0,.001,23.39,16.67,.037,'floor')
     # Inlaid dance floor. Eight-pointed star of polished brass at the centre.
     box(0,0,.023,13.11,9.322,.01,'oak')
@@ -223,25 +246,31 @@ def _gallery():
         box(x,0,6.414,.373,16.43,.639,'timber')
         box(x,0,6.069,.31,16.41,.052,'gold')
     for y in (-6.55,-2.46,2.46,6.55):
-        box(0,y,6.401,23.018,.246,.369,'oak')
+        stairs.slab(0,y,6.5855,23.018,.246,*STAIRWELL,'oak',.369)
     for x in (-5,0,5):
         _pendant(x,0)
         lights.append((*atelier._world(x,0,4.088),1060))
     for s in (-1,1):
         with frame(0,s*8.221,0,pi if s==-1 else 0):
-            for x in (-6.826,-3.381,3.381,6.826):
-                box(x,-.038,3.281,3.351,.146,6.427,'plaster')
-                arch(x,-.125,1.135,2.52,4.142,.041,'#8bb8c4',9)
-                trim(x,-.162,1.135,2.52,4.142,.082,.202,'gold',9)
-                box(x,-.13,.846,2.988,.158,.27,'oak')
-                box(x,-.17,3.327,.068,.054,4.22,'gold')
-                box(x,-.169,4.023,2.58,.046,.072,'gold')
-                _pediment(x,-.147,5.425,2.85,.744)
+            for x in (-7.367,-4.537,4.537,7.367):
+                trim(x,-.067,1.233,1.56,4.21,.168,.153,'gold')
+                box(x,-.11,1.17,2.06,.32,.126,'oak')
+            # Place the mirrors on the piers between daylight openings.
+            for x in (-9.81,-2.91,2.91,9.81):
+                w=2.52 if abs(x)>8 else .89
+                box(x,-.038,3.281,w+.61,.146,6.427,'plaster')
+                arch(x,-.125,1.135,w,4.142,.041,'#8bb8c4',9)
+                trim(x,-.162,1.135,w,4.142,.082,.151,'gold',9)
+                box(x,-.13,.846,w+.38,.158,.27,'oak')
+                box(x,-.17,3.189,.068,.054,4.11,'gold')
+                box(x,-.169,4.023,w,.046,.072,'gold')
+                _pediment(x,-.147,5.425,w+.24,.744)
                 for t in (-1,1):
-                    cyl(x+t*1.634,-.185,3.375,.104,5.936,'light',8)
-                    cyl(x+t*1.634,-.185,5.852,.147,.167,'gold',8)
+                    column=x+t*(w/2+.262)
+                    cyl(column,-.185,3.375,.104,5.936,'light',8)
+                    cyl(column,-.185,5.852,.127,.167,'gold',8)
             if s==1:
-                # Portoro chimneypiece, gilt sun medallion above.
+                # Portoro chimneypiece with a gilt sun on the mantel.
                 box(0,-.352,1.806,3.877,.712,3.588,'shade')
                 box(0,-.426,3.451,4.168,.983,.37,'light')
                 box(0,-.568,3.224,3.986,.622,.123,'gold')
@@ -251,15 +280,18 @@ def _gallery():
                     cyl((j-4)*.248,-.962,.474,.19,.725+.238*sin(j*1.78),'glow',6,0)
                 box(0,-.938,.238,3.128,.37,.212,'iron')
                 block(0,-.561,4.192,1.12)
-                beam((0,0,4.868),(0,-.272,4.868),1.187,'gold',24)
-                beam((0,-.272,4.868),(0,-.311,4.868),.906,'navy',24)
+                beam((0,-.913,3.413),(0,-.972,3.413),.392,'gold',24)
+                beam((0,-.972,3.413),(0,-1.004,3.413),.306,'navy',24)
                 for i in range(8):
                     a=i*pi/4
-                    bar((0,-.337,4.868),(.783*cos(a),-.337,4.868+.783*sin(a)),.117,.056,'gold')
+                    bar((0,-1.03,3.413),(.262*cos(a),-1.03,3.413+.262*sin(a)),.042,.056,'gold')
                 lights.append((*atelier._world(0,-1.4,1.317),192))
         with frame(s*11.484,0,0,-s*pi/2):
-            box(0,-.096,3.341,9.442,.224,6.41,'plaster')
-            for x in (-3,0,3):
+            for x in (-3.131,0,3.131):
+                trim(x,-.064,1.36,1.56,4.14,.17,.159,'gold')
+                box(x,-.11,1.3,2.06,.32,.12,'oak')
+            for x in (-5.94,5.94):
+                box(x,-.096,3.341,2.94,.224,6.41,'plaster')
                 arch(x,-.223,.983,2.179,4.466,.081,'#a5b9cb')
                 trim(x,-.237,.983,2.179,4.466,.16,.166,'gold')
                 for t in (-1,1):

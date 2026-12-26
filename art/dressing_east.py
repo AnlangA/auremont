@@ -414,6 +414,9 @@ def _salon():
     # A trellis of gilded diamonds and tulips on the ceiling beams.
     for x in (-7.432,-2.529,2.529,7.432):
         for y in (-4.524,0,4.524):
+            # Omit the two coffers spanning the opening into the upper salon.
+            if x > 7 and y >= 0:
+                continue
             box(x,y,6.552,4.342,3.389,.203,'navy')
             for t in (-1,1):
                 box(x+t*2.001,y,6.427,.056,3.199,.058,'gold')

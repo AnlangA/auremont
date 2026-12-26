@@ -52,24 +52,27 @@ def jewel(x,y,z,w,h,m):
 
 def glass(w,h,base=0):
     """Slender lancet with coloured trefoils and a fillet of yellow glass."""
-    for k,d,m in ((.5,.01,'shade'),(.466,.04,BRONZE),(.451,.07,LEAD),(.406,.09,LAPIS)):
+    for k,d,m in ((.5,.01,'shade'),(.466,.04,BRONZE)):
         panel(w*k,base+h-(.5-k)*w,base+(.5-k)*w,-d,m)
-    line=base+h-w*.66
-    for s in (-1,1):
-        with frame(s*.195*w,-.105):
-            panel(.169*w,line,base+.171*w,-.01,LEAD)
-            n=max(2,round(h/w))
-            step=(line-base-.34*w)/n
-            for i in range(n):
-                p=base+.17*w+(i+.5)*step
-                jewel(0,-.025,p,.157*w,.469*step,SAPPHIRE if i%2 else PEARL)
-                jewel(0,-.032,p,.096*w,.354*step,'glow' if i%2 else RUBY)
-                if not i:
-                    continue
-                jewel(0,-.03,p-.5*step,.059*w,.093*w,'gold')
-    for i in range(4):
-        a=pi*i/2
-        jewel(cos(a)*w*.083,-.136,line+(.145+sin(a)*.083)*w,w*.062,w*.086,'glow')
+    with sash(0,-.07,base+.049*w,w*.902,h-.098*w,opening=h-.81*w):
+        panel(w*.451,base+h-.049*w,base+.049*w,-.07,LEAD)
+        panel(w*.406,base+h-.094*w,base+.094*w,-.09,LAPIS)
+        line=base+h-w*.66
+        for s in (-1,1):
+            with frame(s*.195*w,-.105):
+                panel(.169*w,line,base+.171*w,-.01,LEAD)
+                n=max(2,round(h/w))
+                step=(line-base-.34*w)/n
+                for i in range(n):
+                    p=base+.17*w+(i+.5)*step
+                    jewel(0,-.025,p,.157*w,.469*step,SAPPHIRE if i%2 else PEARL)
+                    jewel(0,-.032,p,.096*w,.354*step,'glow' if i%2 else RUBY)
+                    if not i:
+                        continue
+                    jewel(0,-.03,p-.5*step,.059*w,.093*w,'gold')
+        for i in range(4):
+            a=pi*i/2
+            jewel(cos(a)*w*.083,-.136,line+(.145+sin(a)*.083)*w,w*.062,w*.086,'glow')
     box(0,-.128,base,w*1.11,.39,.17,'shade')
 
 
@@ -79,29 +82,31 @@ def rose(r):
         face([(r*scale*cos(j*pi/24),y,r*scale*sin(j*pi/24)) for j in range(48)],m)
     def p(u,a,d):
         return (u*r*cos(a),-d,u*r*sin(a))
-    for j,(d,m) in enumerate(((1.08,'rock'),(1.036,'shade'),(1.026,'gold'),(1.,LEAD),
-                                (.906,BRONZE),(.888,LEAD),(.49,BRONZE),(.47,LEAD),
-                                (.247,'gold'),(.225,RUBY))):
+    for j,(d,m) in enumerate(((1.08,'rock'),(1.036,'shade'),(1.026,'gold'))):
         disk(d,-.021*j-.01,m)
-    for i in range(16):
-        a=pi*i/8
-        c=a+pi/16
-        for d,low,high,m in ((.14,.477,.872,PEARL),(.158,.538,.812,LAPIS),
-                             (.182,.257,.455,SAPPHIRE)):
-            rad=(low+high)*.5
-            w=.171 if d!=.158 else .124
-            face([p(low,a,d),p(rad,a-w,d),p(high,a,d),p(rad,a+w,d)],m)
-        face([p(.55,a,.17),p(.66,a-.064,.17),p(.764,a,.17),
-              p(.66,a+.064,.17)],'glow' if i%2 else RUBY)
-        for t in (.08,.236):
-            lo,hi=(.913,.992) if t<.1 else (.11,.211)
-            for u in (a,c):
-                face([p(lo,u,t),p((lo+hi)/2,u-.075,t),p(hi,u,t),
-                      p((lo+hi)/2,u+.075,t)],'glow' if t<.1 else 'gold')
-        face([p(.07,a,.29),p(.1,c,.29),p(.07,a+pi/8,.29),(0,-.29,0)],'glow')
-        for s in (-1,1):
-            face([p(.512,c,.136),p(.617,c+s*.095,.136),p(.835,c,.136)],SAPPHIRE)
-    beam((0,-.24,0),(0,-.39,0),.079*r,'glow',12)
+    with sash(0,-.073,-r,2*r,2*r,round_pane=True):
+        for j,(d,m) in enumerate(((1.,LEAD),(.906,BRONZE),(.888,LEAD),(.49,BRONZE),
+                                  (.47,LEAD),(.247,'gold'),(.225,RUBY)),start=3):
+            disk(d,-.021*j-.01,m)
+        for i in range(16):
+            a=pi*i/8
+            c=a+pi/16
+            for d,low,high,m in ((.14,.477,.872,PEARL),(.158,.538,.812,LAPIS),
+                                 (.182,.257,.455,SAPPHIRE)):
+                rad=(low+high)*.5
+                w=.171 if d!=.158 else .124
+                face([p(low,a,d),p(rad,a-w,d),p(high,a,d),p(rad,a+w,d)],m)
+            face([p(.55,a,.17),p(.66,a-.064,.17),p(.764,a,.17),
+                  p(.66,a+.064,.17)],'glow' if i%2 else RUBY)
+            for t in (.08,.236):
+                lo,hi=(.913,.992) if t<.1 else (.11,.211)
+                for u in (a,c):
+                    face([p(lo,u,t),p((lo+hi)/2,u-.075,t),p(hi,u,t),
+                          p((lo+hi)/2,u+.075,t)],'glow' if t<.1 else 'gold')
+            face([p(.07,a,.29),p(.1,c,.29),p(.07,a+pi/8,.29),(0,-.29,0)],'glow')
+            for s in (-1,1):
+                face([p(.512,c,.136),p(.617,c+s*.095,.136),p(.835,c,.136)],SAPPHIRE)
+        beam((0,-.24,0),(0,-.39,0),.079*r,'glow',12)
     for i in range(32):
         a=i*pi/16
         beam(p(1.046,a,-.08),p(1.046,a,.16),.013*r,'gold',5)

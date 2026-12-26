@@ -1,6 +1,7 @@
 """The Shipwrights' Close. A caravel in frame on a shore-side slip."""
 from atelier import *
 import atelier
+import stairs
 import garden
 from harbor import _cargo, _cask
 
@@ -310,9 +311,9 @@ def _guild():
             box(11.84*s,y,3.8,.331,.43,7.6,'timber')
             block(11.84*s,y,.42,.51)
             bar((11.83*s,y,5),(9.39*s,y,7.81),.222,.291,'oak')
-        with frame(0,17.612,0,pi):
-            for j in (4.56,8.21):
-                window(j*s,.0,1.74,1.724,4.41)
+        with frame(0,17.612):
+            for j in (4.54,8.01,10.93):
+                trim(j*s,-.06,1.75,1.53,4.36,.18,.16,'light')
         for x in (4.03,8.21):
             for y in (4.45,12.8):
                 _bench(s*x,y,0,(int(x)+int(y)+(s>0))%3)
@@ -337,6 +338,15 @@ def _guild():
             cyl(x+1.32*cos(p),9+1.32*sin(p),5.83,.069,.361,'glow',6)
         lights.append((*atelier._world(x,9,4.71),1580))
     # Compass rose on a blue sail and model anchor to the rear.
+    # Sail loft over the drafting benches, looking across the open nave.
+    stairs.flight(2.47,6.8,0,0,1.56,7.25,4.24)
+    stairs.gallery(6.41,15.36,4.24,9.68,2.62)
+    stairs.rail((1.57,14.05,4.24),(1.57,16.67,4.24))
+    stairs.rail((3.25,14.05,4.24),(11.25,14.05,4.24))
+    stairs.rail((11.25,14.05,4.24),(11.25,16.67,4.24))
+    stairs.rail((1.57,16.67,4.24),(11.25,16.67,4.24))
+    for x in (3.48,7.42,11.18):
+        box(x,15.36,2.05,.26,.28,4.1,'timber')
     box(0,17.45,4.54,4.18,.17,5.38,'navy')
     box(0,17.522,4.54,4.45,.139,5.69,'gold')
     _anchor(0,17.272,4.47,1.922)

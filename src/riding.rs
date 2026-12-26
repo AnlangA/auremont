@@ -7,6 +7,9 @@ use super::{
 };
 use bevy::prelude::*;
 
+/// Keep locomotion, the rider clip and the saddle on the same gait threshold.
+pub(crate) const IDLE_SPEED: f32 = 0.08;
+
 fn volume(p: Vec2, y: f32, a: f32) -> [(Vec3, f32); 6] {
     let d = Vec2::new(a.sin(), a.cos());
     [
@@ -135,22 +138,61 @@ pub fn ride(v: &mut View, input: &Input, w: &World, dt: f32) {
         }
     } else if m.speed > 5. {
         Action::Run
-    } else if m.speed > 0.08 {
+    } else if m.speed > IDLE_SPEED {
         Action::Walk
     } else {
         Action::Idle
     };
-    if !air {
-        m.phase = (m.phase
-            + dt * (if m.speed > 5. {
-                m.speed / 5.6
-            } else if m.speed > 0.08 {
-                m.speed / 1.9
-            } else {
-                0.18
-            }))
-        .fract();
+    if !air && m.speed > IDLE_SPEED {
+        let stride = if m.action == Action::Run { 5.6 } else { 1.9 };
+        m.phase = (m.phase + dt * m.speed / stride).fract();
     }
     v.horse_heading = m.facing;
     v.horse_pos = v.pos;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mounted_idle_holds_gait_and_seat_until_motion_resumes() {
+        let town = crate::walk::Town::new(r#"{"blocks":[],"doors":[]}"#);
+        let mut surface = crate::surface::Surface::default();
+        surface.ready = true;
+        let lake = crate::motion::Lake(vec![0; 5120 * 5120 / 8]);
+        let world = World {
+            town: &town,
+            surface: &surface,
+            lake: &lake,
+        };
+        let mut view = View::default();
+        toggle(&mut view, &world);
+        assert!(view.mounted);
+        let forward = Input {
+            wish: Vec2::Y,
+            ..default()
+        };
+        let dt = 1. / 60.;
+        for _ in 0..30 {
+            ride(&mut view, &forward, &world, dt);
+        }
+        for _ in 0..30 {
+            ride(&mut view, &Input::default(), &world, dt);
+        }
+        assert_eq!(view.motion.action, Action::Idle);
+        let stopped = (view.pos, view.motion.phase, view.motion.facing);
+        for _ in 0..360 {
+            ride(&mut view, &Input::default(), &world, dt);
+            let m = view.motion;
+            assert_eq!((view.pos, m.phase, m.facing), stopped);
+            assert_eq!(
+                crate::horse::body(m.speed, m.phase, m.vertical, false),
+                Transform::IDENTITY
+            );
+        }
+        ride(&mut view, &forward, &world, dt);
+        assert_eq!(view.motion.action, Action::Walk);
+        assert_ne!(view.motion.phase, stopped.1);
+    }
 }

@@ -43,11 +43,14 @@ pub enum LogicalAnim {
     GiftReceive,
     Dance,
     Protect,
+    HighFive,
+    Cheer,
+    Row,
 }
 
 impl LogicalAnim {
     /// All logical animations in canonical order.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 17] = [
         Self::Idle,
         Self::Walk,
         Self::Run,
@@ -62,6 +65,9 @@ impl LogicalAnim {
         Self::GiftReceive,
         Self::Dance,
         Self::Protect,
+        Self::HighFive,
+        Self::Cheer,
+        Self::Row,
     ];
 
     /// Canonical manifest key string (`"idle"`, `"gift_give"`, etc.).
@@ -82,6 +88,9 @@ impl LogicalAnim {
             Self::GiftReceive => "gift_receive",
             Self::Dance => "dance",
             Self::Protect => "protect",
+            Self::HighFive => "high_five",
+            Self::Cheer => "cheer",
+            Self::Row => "row",
         }
     }
 
@@ -103,6 +112,9 @@ impl LogicalAnim {
             Self::GiftReceive => &[Self::GiftReceive, Self::Greet, Self::Idle],
             Self::Dance => &[Self::Dance, Self::Idle],
             Self::Protect => &[Self::Protect, Self::Idle],
+            Self::HighFive => &[Self::HighFive, Self::Greet, Self::Idle],
+            Self::Cheer => &[Self::Cheer, Self::Dance, Self::Greet, Self::Idle],
+            Self::Row => &[Self::Row, Self::Mount, Self::Idle],
         }
     }
 
@@ -137,6 +149,7 @@ impl LogicalAnim {
                 | Self::Swim
                 | Self::Mount
                 | Self::Dance
+                | Self::Row
         )
     }
 }
@@ -275,6 +288,9 @@ pub fn character_playback_speed(
         }
         LogicalAnim::Swim => (0.90 + horizontal_speed * 0.28).clamp(0.85, 2.5),
         LogicalAnim::Climb => (horizontal_speed / 1.35).clamp(0.25, 2.4),
+        LogicalAnim::Row => 0.0,
+        // Hold the last seated pose until the horse starts moving again.
+        LogicalAnim::Mount if horizontal_speed <= crate::riding::IDLE_SPEED => 0.0,
         LogicalAnim::Idle
         | LogicalAnim::Jump
         | LogicalAnim::Fall
@@ -284,6 +300,8 @@ pub fn character_playback_speed(
         | LogicalAnim::GiftGive
         | LogicalAnim::GiftReceive
         | LogicalAnim::Dance
+        | LogicalAnim::HighFive
+        | LogicalAnim::Cheer
         | LogicalAnim::Protect => 1.0,
     }
 }
@@ -341,7 +359,7 @@ impl MountAnim {
         }
         if speed > 5.0 {
             Self::Gallop
-        } else if speed > 0.15 {
+        } else if speed > crate::riding::IDLE_SPEED {
             Self::Walk
         } else {
             Self::Idle
@@ -1061,7 +1079,6 @@ fn bind_loaded_mounts(
 
 fn sync_mount_actors(
     view: Res<crate::View>,
-    time: Res<Time>,
     catalog: Option<Res<MountCatalog>>,
     clips: Option<Res<Assets<AnimationClip>>>,
     interaction: Option<Res<crate::interaction::InteractionState>>,
@@ -1174,13 +1191,7 @@ fn sync_mount_actors(
 
         *transform = Transform::from_xyz(p.x, h, -p.y)
             .with_rotation(Quat::from_rotation_y(-yaw))
-            .mul_transform(crate::horse::body(
-                speed,
-                phase,
-                vertical,
-                air,
-                time.elapsed_secs(),
-            ));
+            .mul_transform(crate::horse::body(speed, phase, vertical, air));
 
         let desired_anim = MountAnim::from_motion(mounted, speed, action);
         let rt = mounts.get_mut(role);
@@ -1195,13 +1206,19 @@ fn sync_mount_actors(
                 if rt.current_anim != Some(desired_anim) {
                     let active =
                         transitions.play(&mut player, node_idx, Duration::from_secs_f32(0.16));
-                    active.set_speed(playback_speed);
                     if desired_anim.is_looping() {
                         active.repeat();
                     }
                     rt.current_anim = Some(desired_anim);
-                } else if let Some(active) = player.animation_mut(node_idx) {
-                    active.set_speed(playback_speed);
+                }
+                if let Some(active) = player.animation_mut(node_idx) {
+                    if mounted && desired_anim == MountAnim::Idle {
+                        // Idle also includes pawing. Mounting a parked horse must
+                        // return it to the planted pose even midway through a paw.
+                        active.set_seek_time(0.0).set_speed(0.0);
+                    } else {
+                        active.set_speed(playback_speed);
+                    }
                 }
             }
         }
@@ -1656,6 +1673,7 @@ pub struct CharacterRuntime {
     pub anim_nodes: HashMap<LogicalAnim, AnimationNodeIndex>,
     pub anim_clips: HashMap<LogicalAnim, Handle<AnimationClip>>,
     pub anim_durations: HashMap<LogicalAnim, f32>,
+    pub(crate) row_start_secs: f32,
     pub actor_entity: Option<Entity>,
     pub visual_entity: Option<Entity>,
     pub player_entity: Option<Entity>,
@@ -1674,6 +1692,7 @@ impl CharacterRuntime {
             anim_nodes: HashMap::new(),
             anim_clips: HashMap::new(),
             anim_durations: HashMap::new(),
+            row_start_secs: 0.0,
             actor_entity: None,
             visual_entity: None,
             player_entity: None,
@@ -1703,6 +1722,18 @@ impl CharacterRuntime {
         for (&anim, handle) in &self.anim_clips {
             if let Entry::Vacant(entry) = self.anim_durations.entry(anim) {
                 if let Some(clip) = clips.get(handle) {
+                    // Blender may export the first key at frame one. Exclude
+                    // that leading hold when matching hands to the oars.
+                    if anim == LogicalAnim::Row {
+                        self.row_start_secs = clip
+                            .curves()
+                            .values()
+                            .flatten()
+                            .map(|curve| curve.0.domain().start())
+                            .filter(|start| start.is_finite())
+                            .reduce(f32::min)
+                            .unwrap_or(0.0);
+                    }
                     entry.insert(clip.duration().max(0.05));
                 }
             }
@@ -2450,6 +2481,17 @@ mod tests {
         let climb_spd = character_playback_speed(LogicalAnim::Climb, 2.025, 1.0, &manifest);
         assert!((climb_spd - 1.5).abs() < 1e-5);
 
+        for speed in [0.0, crate::riding::IDLE_SPEED] {
+            assert_eq!(
+                character_playback_speed(LogicalAnim::Mount, speed, 1.0, &manifest),
+                0.0
+            );
+        }
+        assert_eq!(
+            character_playback_speed(LogicalAnim::Mount, 3.85, 1.0, &manifest),
+            1.0
+        );
+
         // Non-locomotion animations remain 1.0x
         for anim in [
             LogicalAnim::Idle,
@@ -2495,6 +2537,52 @@ mod tests {
         );
         assert!((mount_playback_speed(MountAnim::Idle, 5.0, 1.0, &manifest) - 1.0).abs() < 1e-5);
         assert!((mount_playback_speed(MountAnim::Jump, 8.0, 1.0, &manifest) - 1.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn mounted_idle_plants_the_horse_and_dismount_resumes_its_idle_clip() {
+        let mut app = App::new();
+        let mut graph = AnimationGraph::new();
+        let idle = graph.add_clip(Handle::default(), 1.0, graph.root);
+        let mut player = AnimationPlayer::default();
+        let mut transitions = AnimationTransitions::new();
+        transitions
+            .play(&mut player, idle, Duration::ZERO)
+            .repeat()
+            .set_seek_time(2.6);
+        let player_entity = app.world_mut().spawn((player, transitions)).id();
+        let role = CharacterRole::Knight;
+        let mut knight = MountRuntime::new(role, Handle::default(), Handle::default());
+        knight.current_anim = Some(MountAnim::Idle);
+        knight.player_entity = Some(player_entity);
+        knight.anim_nodes.insert(MountAnim::Idle, idle);
+        app.world_mut().spawn((
+            MountActor { role },
+            Transform::IDENTITY,
+            Visibility::Inherited,
+        ));
+        app.insert_resource(Mounts {
+            knight,
+            princess: MountRuntime::new(
+                CharacterRole::Princess,
+                Handle::default(),
+                Handle::default(),
+            ),
+        })
+        .insert_resource(crate::View {
+            mounted: true,
+            aerial: false,
+            ..default()
+        })
+        .add_systems(Update, sync_mount_actors);
+        app.update();
+        let player = app.world().get::<AnimationPlayer>(player_entity).unwrap();
+        assert_eq!(player.animation(idle).unwrap().speed(), 0.0);
+        assert_eq!(player.animation(idle).unwrap().seek_time(), 0.0);
+        app.world_mut().resource_mut::<crate::View>().mounted = false;
+        app.update();
+        let player = app.world().get::<AnimationPlayer>(player_entity).unwrap();
+        assert_eq!(player.animation(idle).unwrap().speed(), 1.0);
     }
 
     #[test]

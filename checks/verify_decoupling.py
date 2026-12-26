@@ -119,6 +119,9 @@ FORBIDDEN_CLIP_LITERALS = {
     "gift_receive",
     "dance",
     "protect",
+    "high_five",
+    "cheer",
+    "row",
     "stand_anim",
     "stride_anim",
     "dash_anim",
@@ -148,6 +151,9 @@ REQUIRED_ANIM_KEYS = [
     "gift_receive",
     "dance",
     "protect",
+    "high_five",
+    "cheer",
+    "row",
 ]
 
 REQUIRED_SOCKET_KEYS = [

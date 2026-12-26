@@ -94,8 +94,10 @@ def _carrack(name,x,y,a,band,reef=False):
             for j in range(6):
                 xx=-13+j*.94
                 box(xx,s*2.72,.52,.74,.16,.66,'gold')
-                box(xx,s*2.79,.52,.61,.1,.51,'glass')
-                box(xx,s*2.87,.52,.052,.043,.57,'gold')
+                with frame(xx,s*2.79,.52,pi if s>0 else 0):
+                    with sash(0,0,-.255,.61,.51):
+                        box(0,0,0,.61,.1,.51,'glass')
+                        box(0,-.08,0,.052,.043,.57,'gold')
             box(-10.6,s*2.91,1.59,6.03,.19,.77,band)
             box(-10.6,s*2.91,2,6.17,.27,.12,'gold')
             for j in range(7):

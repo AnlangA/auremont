@@ -1,6 +1,7 @@
 """The Ducal Zecca. A Venetian counting hall and its two-storeyed marble loggia."""
 from atelier import *
 import atelier
+import stairs
 
 IVORY = 'light'
 PORPHYRY = '#883e36'
@@ -16,7 +17,10 @@ def _gothic(x, y, z, w, h, t, m=IVORY, filled=False):
                 [(-1,0),(-.93,.33),(-.77,.57),(-.42,.79),(0,1.08),
                  (.42,.79),(.77,.57),(.93,.33),(1,0)]]
     if filled:
-        solid([(x-r,z),*edge(r),(x+r,z)],y-.02,y+.04,'glass')
+        with sash(x,y,z,w,h,opening=base-z):
+            solid([(x-r,z),*edge(r),(x+r,z)],y-.02,y+.04,'glass')
+            box(x,y-.076,z+(base-z)/2,w*.048,.08,base-z,'gold')
+            box(x,y-.077,z+(base-z)*.61,w,.073,.072,'gold')
     solid([(x-r-t,z),*edge(r+t),(x+r+t,z),(x+r,z),
            *reversed(edge(r)),(x-r,z)],y-.14,y+.10,m)
 
@@ -94,7 +98,14 @@ def _loggia():
 
 def _outer():
     group("District • Zecca • Treasury")
-    portal(0,-7.8,0,3.6,4.85,.72,'stone',32,17.5)
+    portal(0,-7.8,0,3.6,4.85,.72,'stone',32,5.91)
+    # Paired passages from the accounting galleries into the existing loggia.
+    for lo,hi in ((-16,-9.88),(-8.02,8.02),(9.88,16)):
+        box((lo+hi)/2,-7.8,11.705,hi-lo,.72,11.59,'stone')
+    for s in (-1,1):
+        box(s*8.95,-7.8,13.37,1.86,.72,8.26,'stone')
+        box(s*8.95,-7.8,6.0875,1.86,.72,.355,'stone')
+        stairs.flight(s*8.95,-6.78,5.91,pi,1.74,.66,.355,'light',rails=())
     door('Mint','Royal Mint',0,-7.8,0,3.6,4.85,True)
     trim(0,-8.17,0,3.6,4.85,.345,.37,'light')
     trim(0,-8.338,.007,3.69,4.895,.096,.089,'gold')
@@ -107,7 +118,6 @@ def _outer():
             window(x,-8.163,1.19,2.13,3.36)
             for i in (-1,0,1):
                 box(x+i*.472,-8.298,2.642,.029,.057,2.87,'iron')
-        with frame(s*6.92,-7.433,0,pi): window(0,0,2.61,2.1,2.7)
         for x in (2.69,7.28,11.69):
             box(s*x,-8.235,2.78,.55,.376,5.56,'shade')
             for z in (.425,5.21): box(s*x,-8.32,z,.697,.46,.32,'light')
@@ -130,8 +140,6 @@ def _outer():
             x=i*4.472
             for z in (1.62,7.031,12.29):
                 _gothic(x,-.065,z,1.804,3.498,.223,filled=True)
-                box(x,-.142,z+1.252,1.78,.113,.141,'gold')
-                box(x,-.142,z+1.68,.104,.115,3.15,'light')
         for z in (1.07,5.93,10.68,16.39):
             box(0,-.153,z,32.48,.51,.36,IVORY)
     _loggia()
@@ -214,13 +222,31 @@ def _vault():
     for s in (-1,1):
         box(s*3.18,1.515,.03,.164,17.91,.015,'gold')
         box(s*3.38,1.515,.026,.217,17.91,.015,PORPHYRY)
-        box(10.86*s,1.51,5.804,9.22,17.9,.212,'timber')
+        # The coin presses leave a narrow aisle against each outside wall.
+        stairs.flight(14.29*s,-4.36,.023,0,1.52,10.36,5.887,'light')
+        stairs.slab(10.86*s,1.51,5.91,9.22,17.9,14.29*s,3.5,1.66,5,'timber',.212)
+        for x in (13.46,15.12):
+            stairs.rail((x*s,1,5.91),(x*s,6,5.91))
+        stairs.rail((13.46*s,1,5.91),(15.12*s,1,5.91))
+        # A second flight returns toward the upper register of gothic windows.
+        stairs.flight(8.36*s,7.46,5.91,pi,1.68,9.26,5.34,'light')
+        stairs.gallery(11.05*s,-4.62,11.25,8.6,5.64,'marble')
+        stairs.rail((6.75*s,-7.44,11.25),(6.75*s,-1.8,11.25))
+        stairs.rail((6.75*s,-1.8,11.25),(7.52*s,-1.8,11.25))
+        stairs.rail((9.2*s,-1.8,11.25),(15.35*s,-1.8,11.25))
+        for y in (-6.3,-2.32):
+            _column(7.04*s,y,5.91,5.19,.19)
+        for z in (8.94,14.28):
+            lights.append((*atelier._world(11.2*s,-3.65,z),760))
         for j in range(5):
             y=-6.64+j*4.049
-            box(10.93*s,y,5.493,8.88,.36,.42,'oak')
+            if 1 < y < 6:
+                box(9.975*s,y,5.493,6.97,.36,.42,'oak')
+            else:
+                box(10.93*s,y,5.493,8.88,.36,.42,'oak')
             _column(6.42*s,y,0,5.98,.368,True)
-            with frame(s*15.34,y,0,-s*pi/2):
-                window(0,0,1.371,1.61,3.509)
+            with frame(s*15.34,1.5+(j-2)*3.803,0,-s*pi/2):
+                trim(0,0,1.49,1.84,3.55,.21,.18,'shade')
             if j in (1,3):
                 banner(s*6.421,y-.58,5.38,1.102,2.359)
     # Polychrome opus sectile: a compass rose gives the gilded vault its axis.
@@ -235,11 +261,7 @@ def _vault():
                     face([(0,0,.041),(.719,s*.145,.041),(l,0,.041)],'light' if s==1 else 'gold')
                 for dy in (-.211,.211): box(2.493,dy,.035,.183,.184,.007,IVORY,pi/4)
     for j in range(-3,4):
-        _gothic(1.326*j,10.434,2.104,1.16,4.228,.111,filled=True)
-        for t in (-.327,0,.327):
-            box(1.326*j+t,10.281,3.951,.041,.081,3.613,'gold')
-        for z in [2.766,3.277,4.657,5.624]:
-            box(1.326*j,10.249,z,1.172,.034,.062,'copper')
+        _gothic(4.472*j,10.434,1.62,1.804,3.498,.111)
     # A coffered vault, each bay ribbed with brass leaf.
     for i in range(24):
         a,b=i*pi/24,(i+1)*pi/24

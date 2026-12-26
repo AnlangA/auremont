@@ -1,6 +1,7 @@
 """Hippodrome des Aigles • racing green, conservatory and Grand Prix salon."""
 from atelier import *
 import atelier
+import stairs
 from woodland import fir
 
 VERD = '#245559'
@@ -96,10 +97,12 @@ def _pavilion():
             beam(ring[i],roof[i],.17,VERD,6)
             beam(roof[i-1],roof[i],.112,'gold',6)
         if j: face(roof,'copper')
+    # Flank the solid trophy wall with two narrower banks of windows.
     for x,y,a,span,panels in ((0,0,0,28,7),(14,9,pi/2,18,5),
-                               (0,18,pi,28,7),(-14,9,-pi/2,18,5)):
+                               (-9,18,pi,10,4),(9,18,pi,10,4),(-14,9,-pi/2,18,5)):
         with frame(x,y,0,a):
             dx=span/panels
+            width=min(2.237,dx-.91)
             for j in range(panels+1):
                 u=dx*(j-panels*.5)
                 if a==0 and abs(u)<2.5: u=copysign(2.72,u)
@@ -110,16 +113,13 @@ def _pavilion():
                 if j==panels: continue
                 xx=dx*(j-panels*.5+.5)
                 if a==0 and abs(xx)<1.: continue
-                window(xx,-.312,1.38,2.237,5.38)
-                trim(xx,-.392,1.311,2.58,5.656,.119,.117,VERD)
+                window(xx,-.312,1.38,width,5.38)
+                trim(xx,-.392,1.311,width+.343,5.656,.119,.117,VERD)
                 box(xx,-.408,.71,dx,.33,.32,'shade')
                 ball(xx,-.422,7.408,.23,.151,.342,'gold',6)
-                # Second, softly backlit, leaded window on the interior side.
                 with frame(xx,.315,0,pi):
-                    arch(0,0,2.228,2.28,4.807,.07,'#d2dad4')
-                    trim(0,-.06,2.228,2.28,4.807,.168,.159,'oak')
-                    for m in (-.678,0,.678): box(m,-.063,4.483,.073,.07,4.363,VERD)
-                    for z in (3.4,4.58,5.844): box(0,-.081,z,2.284,.08,.069,VERD)
+                    trim(0,-.04,1.38,width,5.38,.168,.159,'oak')
+                    box(0,-.09,1.32,width+.44,.33,.12,VERD)
             if a: box(0,.326,1.11,span,.081,.167,'timber')
     # Triple pediment, flying ribbons and central bronze cup.
     for x in [-10.,0.,10.]:
@@ -167,6 +167,7 @@ def _pavilion():
 
 def _salon():
     group('County • Equestrian • Salon des victoires')
+    stairs.tribune(2.66, 5.89, 26.88, 2.29, 6.04, 1.77, 9.07, 'marble')
     # Tall wall display displaying the Gold Cup.
     box(0,17.436,4.126,7.71,.441,8.031,'timber')
     arch(0,17.093,.28,6.184,7.79,.266,LIVERY)

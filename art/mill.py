@@ -1,6 +1,7 @@
 """The Saffron Windmill. Gallery smock mill with a twin-stone grinding floor."""
 from atelier import *
 import atelier
+import stairs
 
 # Apothem and half width of one side of an octagon.
 T = tan(pi / 8)
@@ -13,9 +14,18 @@ def _rim(z, a):
     return [(a*sin(i*pi/4-pi/8)/cos(pi/8), -a*cos(i*pi/4-pi/8)/cos(pi/8), z) for i in range(8)]
 
 
-def _course(z0, z1, a, b, m, caps=True):
+def _course(z0, z1, a, b, m, caps=True, doorway=False):
     low, high = _rim(z0, a), _rim(z1, b)
     for i in range(8):
+        if doorway and i == 5:
+            # The north gallery entrance occupies the centre of the taper.
+            for j in (4, 5):
+                x = copysign(.755, low[j][0])
+                face([low[j], (x,a,z0), (x,b,z1), high[j]],m)
+            if z1 > 8.86:
+                y = a+(b-a)*(8.86-z0)/(z1-z0)
+                face([(-.755,y,8.86), (.755,y,8.86), (.755,b,z1), (-.755,b,z1)],m)
+            continue
         face([low[i-1],low[i],high[i],high[i-1]],m)
     if caps:
         face(high,m)
@@ -61,10 +71,7 @@ def _shell():
                         for zh in (1.95,3.18):
                             box(s*1.235,-6.11,zh,.609,.062,.09,'iron')
                     with frame(0,-5.4,0,pi):
-                        arch(0,-.041,1.81,1.48,2.02,.08,'#efcc91')
                         trim(0,-.065,1.81,1.48,2.02,.104,.159,'timber')
-                        box(0,-.101,2.81,.091,.125,2,'timber')
-                        box(0,-.101,3.16,1.45,.125,.096,'timber')
                         box(0,-.153,1.774,2.07,.293,.13,'oak')
                 else:
                     for s in (-1,1): window(s*.955,-5.96,2.35,.879,1.902)
@@ -90,9 +97,39 @@ def _shell():
         lights.append((*atelier._world(x,y,3.61),p))
 
 
+def _stairs():
+    # Exterior switchback on the landward side, clear of the moving sails.
+    stairs.flight(-1.35,8.90,0,0,1.28,4.15,3.02)
+    stairs.gallery(.30,13.77,3.02,4.58,1.44)
+    stairs.flight(1.95,13.05,3.02,pi,1.28,5.23,3.395)
+    stairs.rail((-.71,13.05,3.02),(1.31,13.05,3.02))
+    stairs.rail((-1.99,14.49,3.02),(2.59,14.49,3.02))
+    for x in (-1.99,2.59):
+        stairs.rail((x,13.05,3.02),(x,14.49,3.02))
+        for y in (13.15,14.39):
+            box(x,y,1.44,.18,.18,2.88,'timber')
+            block(x,y,.18,.18)
+    # Two octagonal grain lofts taper with the mill. Rectangular stairwells
+    # fit in the centre strip, leaving the full width of each dormer usable.
+    for z, top, x, run, direction in ((6.415,10.83,-1.04,5.5,-1),(10.83,14.11,.91,4.2,1)):
+        radius=5.637-(top-6.4)*.216
+        half=radius*T
+        stairs.slab(0,0,top,2*half,2*radius,x,0,1.18,run)
+        for side in (-1,1):
+            poly=[(side*half,-radius),(side*radius,-half),(side*radius,half),(side*half,radius)]
+            face([(u,v,top) for u,v in poly],'floor')
+            face([(u,v,top-.15) for u,v in poly],'timber')
+            edge=x+side*.59
+            stairs.rail((edge,-run/2,top),(edge,run/2,top))
+        start=-direction*run/2
+        stairs.rail((x-.59,start,top),(x+.59,start,top))
+        stairs.flight(x,start,z,pi if direction<0 else 0,1.18,run,top-z)
+
+
 def _gallery():
     group('Mill • Timber gallery')
     _course(6.16,6.415,7.82,7.82,'floor')
+    _stairs()
     for i in range(8):
         with frame(0,0,0,i*pi/4):
             box(0,-7.82,6.217,15.74*T,.169,.328,MINT)
@@ -104,15 +141,24 @@ def _gallery():
                 box(x,-7.69,6.904,.124,.151,1.222,'oak')
                 ball(x,-7.69,7.453,.096,.096,.134,'pine',6)
                 for k in (-1,1):
+                    if i == 4 and (j,k) in ((0,1),(1,-1)):
+                        continue
                     bar((x+k*.605,-7.69,6.541),(x, -7.69,7.326),.084,.084,'oak')
             for z in (6.55,7.362):
-                box(0,-7.695,z,15.43*T,.173,.114,'pine')
+                if i==4:
+                    box(.96,-7.695,z,4.49,.173,.114,'pine')
+                    box(-2.89,-7.695,z,.62,.173,.114,'pine')
+                else:
+                    box(0,-7.695,z,15.43*T,.173,.114,'pine')
 
-    _course(6.4,17.31,5.637,3.282,'plaster')
+    # Break the taper at each storey so the dormers pierce the sloping wall.
+    courses=(6.4,10.83,14.11,17.31)
+    for low,high in zip(courses,courses[1:]):
+        _course(low,high,5.637-(low-6.4)*.216,5.637-(high-6.4)*.216,'plaster',caps=False,doorway=low==6.4)
     for z in (6.61,10.83,14.11,17.17):
         a=5.637-(z-6.4)*.216
-        _course(z-.153,z+.153,a+.165,a+.147,'timber')
-        _course(z+.153,z+.219,a+.166,a+.113,MINT)
+        _course(z-.153,z+.153,a+.165,a+.147,'timber',caps=False,doorway=z==6.61)
+        _course(z+.153,z+.219,a+.166,a+.113,MINT,caps=False,doorway=z==6.61)
     for i in range(8):
         with frame(0,0,0,i*pi/4):
             def pt(f,z):
@@ -126,13 +172,18 @@ def _gallery():
                     x,y,_=pt(.34,z)
                     box(s*x,y+.07,z+.845,.131,.425,1.818,'timber')
             for z,h,w in [(7.02,2.2,1.32),(11.33,1.85,1.032),(14.77,1.441,.889)]:
+                if i == 4 and z == 7.02:
+                    continue
                 _,y,_=pt(0,z)
-                box(0,y+.22,z+h/2,w+.12,.56,h,'timber')
-                box(0,y-.099,z+h/2,w,.101,h-.16,MINT)
-                box(0,y-.16,z+h/2,w-.17,.072,h-.339,'glass')
-                for k in range(3):
-                    box(0,y-.204,z+.26+k*(h-.47)/2,w-.09,.068,.061,'pine')
-                for k in (-1,0,1): box(k*w*.296,y-.217,z+h/2,.049,.07,h-.282,'pine')
+                for side in (-1,1):
+                    box(side*(w*.5-.013),y+.22,z+h/2,.146,.56,h,'timber')
+                    box(0,y+.22,z+h/2+side*(h/2-.085),w-.17,.56,.17,'timber')
+                with sash(0,y-.16,z+.08,w,h-.16):
+                    box(0,y-.099,z+h/2,w,.101,h-.16,MINT)
+                    box(0,y-.16,z+h/2,w-.17,.072,h-.339,'glass')
+                    for k in range(3):
+                        box(0,y-.204,z+.26+k*(h-.47)/2,w-.09,.068,.061,'pine')
+                    for k in (-1,0,1): box(k*w*.296,y-.217,z+h/2,.049,.07,h-.282,'pine')
                 box(0,y-.105,z-.02,w+.47,.386,.148,'shade')
                 solid([(-w*.66,z+h),(0,z+h+.45),(w*.66,z+h)],y-.296,y+.67,'timber')
                 for s in (-1,1):
@@ -157,9 +208,9 @@ def _cap():
     solid([(-.8,23.02),(-.409,22.813),(-.409,23.216)],-.05,.05,'gold')
     solid([(.5,23.23),(.97,23.183),(.82,23.023),(.96,22.868),(.49,22.811)],-.035,.035,MINT)
     for s in (-1,1):
-        bar((s*3.14,1.04,18.9),(s*.38,7.49,7.16),.193,.26,'timber')
+        bar((s*3.14,1.04,18.9),(s*.38,7.49,9.16),.193,.26,'timber')
         bar((s*2.38,1.88,19.42),(0,6.236,11.56),.165,.165,'oak')
-    beam((0,2.65,20.38),(0,7.73,7.21),.173,'timber')
+    beam((0,2.65,20.38),(0,7.73,9.21),.173,'timber')
     for z in (18.04,19.779): box(0,-3.661,z,2.76,1.202,.212,'oak')
     box(0,-3.5,18.905,2.529,1.4,1.711,MINT)
     for s in (-1,1):

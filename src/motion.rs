@@ -3,7 +3,7 @@
 use crate::{ground, surface::Surface, Town, PLAN};
 use bevy::prelude::*;
 
-const WATER: f32 = -4.5;
+pub(crate) const WATER: f32 = -4.5;
 const GRAVITY: f32 = 16.8;
 const WAIST: f32 = 1.4;
 const GRIP: f32 = 0.45;
@@ -98,16 +98,14 @@ fn xy(v: Vec3) -> Vec2 {
 fn heading(v: Vec2) -> f32 {
     v.x.atan2(v.y)
 }
+pub(crate) fn piers() -> impl Iterator<Item = (Vec2, Vec2)> {
+    [-1., 1.].into_iter().flat_map(|s| {
+        [(58.3675, -17., -1.), (60.24, -89., 1.)]
+            .map(move |(x, y, sign)| (Vec2::new(s * x, y) * PLAN, Vec2::Y * sign))
+    })
+}
 fn pier(p: Vec2) -> Option<(Vec2, Vec2)> {
-    for s in [-1., 1.] {
-        for (x, y, sign) in [(58.3675, -17., -1.), (60.24, -89., 1.)] {
-            let end = Vec2::new(s * x, y) * PLAN;
-            if (p.x - end.x).abs() < 2.85 && (p.y - end.y).abs() < 2.7 {
-                return Some((end, Vec2::Y * sign));
-            }
-        }
-    }
-    None
+    piers().find(|(end, _)| (p.x - end.x).abs() < 2.85 && (p.y - end.y).abs() < 2.7)
 }
 
 impl Motion {
@@ -148,7 +146,7 @@ impl Motion {
                 1.65
             }
     }
-    fn swim(&mut self) {
+    pub(crate) fn swim(&mut self) {
         self.set(Action::Swim);
         self.feet = WATER - WAIST;
         self.vertical = 0.;
@@ -409,12 +407,12 @@ impl Motion {
         self.speed = step.length() / dt;
     }
 
-    fn sweep(&self, p: Vec2, delta: Vec2, surface: &Surface) -> Vec2 {
+    fn sweep(&self, p: Vec2, delta: Vec2, surface: &Surface, low: f32) -> Vec2 {
         let mut q = p;
         let count = (delta.length() / 0.15).ceil().max(1.) as u32;
         for _ in 0..count {
             let mut step = delta / count as f32;
-            for height in [0.33, 0.88, 1.47] {
+            for height in [low, 0.88, 1.47] {
                 if step.length_squared() < 0.0000001 {
                     break;
                 }
@@ -439,9 +437,53 @@ impl Motion {
         q
     }
 
+    /// Transition from street-level colliders to the mesh as soon as a foot
+    /// reaches a stair. Sample each short step, including during a fast roll.
+    pub(crate) fn walk(&mut self, p: &mut Vec2, velocity: Vec2, dt: f32, w: &World) {
+        let delta = velocity * dt;
+        let steps = (delta.length() / 0.12).ceil().max(1.);
+        let step = delta / steps;
+        for _ in 0..steps as usize {
+            let on_stairs = w.town.stair_height(*p, self.feet).is_some();
+            if !self.elevated && (self.feet - ground(*p)).abs() > 0.35 {
+                // Switching to a companion who is already upstairs.
+                self.elevated = true;
+            }
+            if self.elevated || on_stairs {
+                // Allow clearance above the next two risers without ignoring
+                // handrails, solid walls or the landing at the top.
+                let low = if on_stairs || w.town.stair_height(*p + step, self.feet).is_some() {
+                    0.51
+                } else {
+                    0.33
+                };
+                *p = self.sweep(*p, step, w.surface, low);
+            } else {
+                *p = w.town.slide(*p, step);
+            }
+            if let Some(height) = w.town.stair_height(*p, self.feet) {
+                self.feet = height;
+                self.elevated = true;
+            } else if self.elevated || on_stairs {
+                let Some(hit) = w
+                    .surface
+                    .cast(point(*p, self.feet + 0.36), Vec3::NEG_Y, 0.89)
+                else {
+                    self.velocity = velocity;
+                    self.set(Action::Fall);
+                    return;
+                };
+                self.feet = hit.point.y;
+                self.elevated = (ground(*p) - self.feet).abs() >= 0.17 || w.lake.contains(*p);
+            } else {
+                self.feet = ground(*p);
+            }
+        }
+    }
+
     fn airborne(&mut self, p: &mut Vec2, dt: f32, w: &World) {
         let old = self.feet;
-        *p = self.sweep(*p, self.velocity * dt, w.surface);
+        *p = self.sweep(*p, self.velocity * dt, w.surface, 0.33);
         self.vertical -= GRAVITY * dt;
         self.feet += self.vertical * dt;
         if self.vertical > 0. {
@@ -624,13 +666,9 @@ impl Motion {
         if self.action == Action::Roll {
             self.progress = (self.progress + dt / 0.69).min(1.);
             let v = self.velocity * (0.52 + 0.69 * (self.progress * std::f32::consts::PI).sin());
-            *p = if self.elevated {
-                self.sweep(*p, v * dt, w.surface)
-            } else {
-                w.town.slide(*p, v * dt)
-            };
-            if !self.elevated {
-                self.feet = ground(*p)
+            self.walk(p, v, dt, w);
+            if self.action == Action::Fall {
+                return;
             }
             self.phase = self.progress;
             if self.progress >= 1. {
@@ -663,7 +701,6 @@ impl Motion {
             return;
         }
         self.coyote = 0.11;
-        let delta = c.wish * speed * dt;
         if let Some((end, out)) = pier(*p) {
             if (*p - end).dot(out) > -0.52 && c.wish.dot(out) > 0.15 && self.feet.abs() < 0.38 {
                 self.set(Action::Fall);
@@ -673,24 +710,9 @@ impl Motion {
                 return;
             }
         }
-        if self.elevated {
-            *p = self.sweep(*p, delta, w.surface);
-            if let Some(h) = w
-                .surface
-                .cast(point(*p, self.feet + 0.36), Vec3::NEG_Y, 0.89)
-            {
-                self.feet = h.point.y;
-                if (ground(*p) - self.feet).abs() < 0.17 && !w.lake.contains(*p) {
-                    self.elevated = false;
-                }
-            } else {
-                self.velocity = c.wish * speed;
-                self.set(Action::Fall);
-                return;
-            }
-        } else {
-            *p = w.town.slide(*p, delta);
-            self.feet = ground(*p);
+        self.walk(p, c.wish * speed, dt, w);
+        if self.action == Action::Fall {
+            return;
         }
         self.speed = p.distance(start) / dt;
         let a = if self.speed < 0.13 {

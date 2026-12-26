@@ -7,9 +7,8 @@
 //!    zero files stored under `assets/` or `art/`), with completely distinct
 //!    bones, sockets, animation clip names, `scale: 1.15`, and `yaw_offset_rad: PI`.
 //!
-//! Both paths load via Bevy's asset/animation/scene plugins and run through all
-//! 4 duo interactions (`Greet`, `Gift`, `Dance`, `Protect`) with zero gameplay
-//! code changes.
+//! Both paths load via Bevy's asset/animation/scene plugins. The synthetic
+//! replacement exercises every duo interaction with its own clip names.
 
 use auremont::{
     character::{
@@ -453,6 +452,56 @@ fn default_catalog_resolves_knight_and_princess_cleanly() {
 }
 
 #[test]
+fn paired_gestures_reach_contact_then_raise_both_hands() {
+    let assets = repo_assets_dir();
+    let catalog =
+        CharacterCatalog::load_with_overrides(&assets, &ManifestOverrides::default()).unwrap();
+    let mut app = build_headless_character_app(&assets, catalog);
+    wait_until_characters_loaded(&mut app);
+    let hand = |app: &App, role, socket| {
+        let entity = app.world().resource::<Characters>().get(role).sockets[&socket];
+        app.world()
+            .get::<GlobalTransform>(entity)
+            .unwrap()
+            .translation()
+    };
+    for kind in [InteractionKind::HighFive, InteractionKind::Cheer] {
+        let mut state = app.world_mut().resource_mut::<InteractionState>();
+        state.selected_kind = kind;
+        state.trigger_or_accept().unwrap();
+        let mut min_distance = f32::INFINITY;
+        let mut highest_pair = 0.0_f32;
+        for _ in 0..150 {
+            app.update();
+            let state = app.world().resource::<InteractionState>();
+            if matches!(state.phase, InteractionPhase::Idle) {
+                break;
+            }
+            if matches!(state.phase, InteractionPhase::Active { .. }) {
+                let knight = hand(&app, CharacterRole::Knight, AttachSocket::RightHand);
+                let princess = hand(&app, CharacterRole::Princess, AttachSocket::LeftHand);
+                let height = knight.y.min(princess.y);
+                if height > 1.4 {
+                    min_distance = min_distance.min(knight.distance(princess));
+                }
+                let both = height
+                    .min(hand(&app, CharacterRole::Knight, AttachSocket::LeftHand).y)
+                    .min(hand(&app, CharacterRole::Princess, AttachSocket::RightHand).y);
+                highest_pair = highest_pair.max(both);
+            }
+        }
+        if kind == InteractionKind::HighFive {
+            assert!(min_distance < 0.06, "high-five missed by {min_distance} m");
+        } else {
+            assert!(
+                highest_pair > 1.55,
+                "raised hands only reached {highest_pair} m"
+            );
+        }
+    }
+}
+
+#[test]
 fn manifest_overrides_cross_swap_knight_and_princess_in_assets_dir() {
     let assets_dir = repo_assets_dir();
     let knight_manifest = assets_dir
@@ -558,7 +607,7 @@ fn verify_external_swap_end_to_end(swapped_role: CharacterRole) {
     assert_eq!(
         loaded_anim_count,
         LogicalAnim::ALL.len(),
-        "all 14 LogicalAnim keys must bind (including fallback chains)"
+        "all LogicalAnim keys must bind (including fallback chains)"
     );
 
     let right_socket_name = app
@@ -600,6 +649,18 @@ fn verify_external_swap_end_to_end(swapped_role: CharacterRole) {
             resolved.clips.get(&LogicalAnim::Mount),
             resolved.clips.get(&LogicalAnim::Idle)
         );
+        assert_eq!(
+            resolved.clips.get(&LogicalAnim::HighFive),
+            resolved.clips.get(&LogicalAnim::Greet)
+        );
+        assert_eq!(
+            resolved.clips.get(&LogicalAnim::Cheer),
+            resolved.clips.get(&LogicalAnim::Dance)
+        );
+        assert_eq!(
+            resolved.clips.get(&LogicalAnim::Row),
+            resolved.clips.get(&LogicalAnim::Idle)
+        );
     }
 
     // Verify inverse prop scale preserves physical world size despite manifest.scale == 1.15.
@@ -619,7 +680,7 @@ fn verify_external_swap_end_to_end(swapped_role: CharacterRole) {
         *st.actor_mut(CharacterRole::Princess) = ActorControllerState::at(princess_pos, 0.0);
     }
 
-    // Exercise ALL 4 interaction kinds through Approaching -> Active -> Cooldown -> Idle.
+    // Exercise every interaction through Approaching -> Active -> Cooldown -> Idle.
     for kind in InteractionKind::ALL {
         {
             let mut st = app.world_mut().resource_mut::<InteractionState>();
@@ -785,4 +846,54 @@ fn external_swap_knight_to_synthetic_loads_and_runs_all_interactions() {
 #[test]
 fn external_swap_princess_to_synthetic_loads_and_runs_all_interactions() {
     verify_external_swap_end_to_end(CharacterRole::Princess);
+}
+
+#[test]
+fn both_rowers_keep_their_hands_on_the_oars_through_the_stroke() {
+    use auremont::boat::{grip_local, seat};
+
+    let assets = repo_assets_dir();
+    let catalog = CharacterCatalog::load_with_overrides(&assets, &ManifestOverrides::default())
+        .expect("default character assets");
+    let mut app = build_headless_character_app(&assets, catalog);
+    wait_until_characters_loaded(&mut app);
+    // Drive both actors directly, including a reverse stroke and a held rest.
+    app.world_mut()
+        .resource_mut::<InteractionState>()
+        .gallery_override = true;
+    for frame in (0..=48).chain([36, 36, 35, 34, 33]) {
+        let phase = frame as f32 / 48.0;
+        {
+            let mut state = app.world_mut().resource_mut::<InteractionState>();
+            for (i, actor) in state.actors.iter_mut().enumerate() {
+                actor.boat = Some(i);
+                actor.phase = phase;
+                actor.facing = i as f32 + phase;
+            }
+        }
+        app.update();
+        let state = app.world().resource::<InteractionState>();
+        let characters = app.world().resource::<Characters>();
+        for role in [CharacterRole::Knight, CharacterRole::Princess] {
+            let actor = state.actor(role);
+            let bench = seat(actor.pos, actor.facing);
+            let runtime = characters.get(role);
+            assert_eq!(runtime.current_anim, Some(LogicalAnim::Row));
+            for (hand, side) in [
+                (AttachSocket::LeftHand, 1.0),
+                (AttachSocket::RightHand, -1.0),
+            ] {
+                let contact = app
+                    .world()
+                    .get::<GlobalTransform>(runtime.sockets[&hand])
+                    .unwrap();
+                let grip = bench.transform_point(grip_local(phase, side));
+                let error = grip.distance(contact.translation());
+                assert!(
+                    error < 0.015,
+                    "{role:?} {hand:?} at {phase} missed by {error} m"
+                );
+            }
+        }
+    }
 }

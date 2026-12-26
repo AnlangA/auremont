@@ -110,7 +110,9 @@ pub fn camera(v: &View, surfaces: &Surface, state: &mut Rig, dt: f32) -> Transfo
         state.fov += (target_fov - state.fov) * blend(6.5);
     }
 
-    let distance = (if v.mounted {
+    let distance = (if v.boats.active.is_some() {
+        6.5
+    } else if v.mounted {
         5.45
     } else if climbing {
         3.17

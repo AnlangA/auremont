@@ -1,6 +1,7 @@
 """Saint Eligius's armoury and the two open smithies."""
 from atelier import *
 import atelier
+import stairs
 
 STEEL = '#8a9aa4'
 EDGE = '#d1d6d4'
@@ -313,6 +314,8 @@ def _hall():
 
 def _interior(rng):
     group('Armoury • Great rafters')
+    # Quartermaster's loft above the spare harness, clear of the forge flue.
+    stairs.loft(6.91,-3.22,0,0,1.68,6.64,3.58,4.12,5.53)
     for y in (-8.372,-3.958,.517,4.914,9.423):
         box(0,y,6.765,20.428,.359,.474,'timber')
         box(0,y,10.552,11.62,.315,.335,'timber')

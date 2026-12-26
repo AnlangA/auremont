@@ -1,5 +1,4 @@
-//! Saddle-local two-link IK. Stirrups and reins stay planted as the rider
-//! rises slightly out of the saddle at the canter and folds into a jump.
+//! Two-link IK for the procedural ranger's saddle and rowing bench.
 use super::Bone;
 use crate::motion::{Action, Motion};
 use bevy::prelude::*;
@@ -20,6 +19,7 @@ fn links(aim: Vec3, pole: Vec3, upper: f32, lower: f32) -> (Quat, Quat) {
 
 pub(super) fn mounted(bone: Bone, m: &Motion, t: f32) -> Transform {
     use Bone::*;
+    let t = if m.action == Action::Idle { 0. } else { t };
     let gallop = (m.speed / 10.).clamp(0., 1.);
     let air = f32::from(matches!(m.action, Action::Jump | Action::Fall));
     let wave = m.phase * TAU;
@@ -96,9 +96,82 @@ pub(super) fn mounted(bone: Bone, m: &Motion, t: f32) -> Transform {
     xform
 }
 
+/// The ranger faces local -Z. The boat's bow is behind the rower.
+pub(super) fn row(bone: Bone, phase: f32) -> Transform {
+    use Bone::*;
+    let pelvis = Vec3::Y * 0.085;
+    let lean = 0.12 + 0.42 * (TAU * phase + 0.08).cos();
+    let chest = Quat::from_rotation_x(-lean);
+    let rotation = match bone {
+        Root => return Transform::from_translation(pelvis - Pelvis.bind()),
+        Pelvis => Quat::IDENTITY,
+        Chest => chest,
+        Head => Quat::from_rotation_x(lean * 0.86),
+        Plume => Quat::from_rotation_x(-0.12),
+        Scabbard => Quat::from_rotation_x(-0.36),
+        Cape(0) => Quat::from_rotation_x(lean - 0.47),
+        Cape(_) => Quat::from_rotation_x(-0.10),
+        Arm(s) | Elbow(s) | Hand(s) => {
+            let side = s as f32;
+            let shoulder = pelvis + Chest.bind() + chest * Arm(s).bind();
+            let mut grip = crate::boat::grip_local(phase, side);
+            grip.z = -grip.z;
+            let hand = Quat::from_rotation_x(1.23);
+            let wrist = grip - hand * (Vec3::NEG_Y * 0.065);
+            let (arm, fore) = links(
+                wrist - shoulder,
+                Vec3::new(side * 0.65, -0.8, 0.68),
+                Elbow(s).bind().length(),
+                Hand(s).bind().length(),
+            );
+            match bone {
+                Arm(_) => chest.inverse() * arm,
+                Elbow(_) => arm.inverse() * fore,
+                _ => fore.inverse() * hand,
+            }
+        }
+        Thigh(s) | Knee(s) | Foot(s) => {
+            let hip = pelvis + Thigh(s).bind();
+            let ankle = Vec3::new(s as f32 * 0.12, -0.308, -0.70);
+            let (thigh, shin) = links(
+                ankle - hip,
+                Vec3::Y,
+                Knee(s).bind().length(),
+                Foot(s).bind().length(),
+            );
+            match bone {
+                Thigh(_) => thigh,
+                Knee(_) => thigh.inverse() * shin,
+                _ => shin.inverse(),
+            }
+        }
+    };
+    Transform::from_rotation(rotation)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rower_holds_both_handles_as_the_blades_enter_and_leave_the_water() {
+        use Bone::*;
+        for i in 0..=64 {
+            let phase = i as f32 / 64.0;
+            let joint = |bone: Bone| {
+                let mut local = row(bone, phase);
+                local.translation += bone.bind();
+                local
+            };
+            let chest = joint(Root) * joint(Pelvis) * joint(Chest);
+            for side in [-1, 1] {
+                let hand = chest * joint(Arm(side)) * joint(Elbow(side)) * joint(Hand(side));
+                let grip = hand.transform_point(Vec3::NEG_Y * 0.065);
+                let boat_grip = crate::boat::grip_local(phase, side as f32);
+                assert!(grip.distance(boat_grip * Vec3::new(1., 1., -1.)) < 0.001);
+            }
+        }
+    }
 
     #[test]
     fn feet_and_grip_remain_anchored_in_the_saddle() {

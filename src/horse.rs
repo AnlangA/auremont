@@ -22,7 +22,10 @@ fn eased(x: f32) -> f32 {
     x * x * (3. - 2. * x)
 }
 
-pub fn body(speed: f32, phase: f32, vertical: f32, air: bool, time: f32) -> Transform {
+pub fn body(speed: f32, phase: f32, vertical: f32, air: bool) -> Transform {
+    if !air && speed <= crate::riding::IDLE_SPEED {
+        return Transform::IDENTITY;
+    }
     let active = eased(speed / 1.8);
     let run = eased((speed - 3.) / 3.);
     let p = phase * TAU;
@@ -30,7 +33,6 @@ pub fn body(speed: f32, phase: f32, vertical: f32, air: bool, time: f32) -> Tran
         0.
     } else {
         active * (-0.022 * (p * 2.).cos() * (1. - run) - 0.066 * p.cos() * run)
-            + (1. - active) * (time * 1.9).sin() * 0.0045
     };
     let pitch = if air {
         (vertical * 0.043).clamp(-0.24, 0.24)
@@ -108,7 +110,7 @@ fn animate(
     let wind = climate.as_ref().map_or(0.16, |c| c.wind());
     **pose = Transform::from_xyz(p.x, h, -p.y)
         .with_rotation(Quat::from_rotation_y(-yaw))
-        .mul_transform(body(speed, phase, vertical, air, time));
+        .mul_transform(body(speed, phase, vertical, air));
     let gallop = eased((speed - 3.) / 3.);
     let moving = eased(speed / 2.);
     for (part, mut transform) in &mut joints {

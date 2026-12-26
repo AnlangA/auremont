@@ -13,10 +13,13 @@ use std::{
 };
 
 /// Current multiplayer wire protocol version.
-pub const PROTOCOL_VERSION: u32 = 2;
+pub const PROTOCOL_VERSION: u32 = 3;
 
 /// Maximum serialized NDJSON line length in bytes, including trailing `\n`.
 pub const MAX_LINE_BYTES: usize = 16 * 1024;
+
+/// Stable indices into the fleet shared by both clients.
+pub const BOAT_COUNT: usize = 11;
 
 /// Playable character role in a two-player Auremont session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -97,9 +100,18 @@ pub enum NetAction {
     Mantle,
     Swim,
     Mount,
+    Row(u8),
 }
 
 impl NetAction {
+    #[must_use]
+    pub const fn boat(self) -> Option<usize> {
+        match self {
+            Self::Row(id) => Some(id as usize),
+            _ => None,
+        }
+    }
+
     /// Returns true when the character is stably grounded and unmounted.
     #[must_use]
     pub const fn is_grounded(self) -> bool {
@@ -114,11 +126,20 @@ pub enum InteractionKind {
     Gift,
     Dance,
     Protect,
+    HighFive,
+    Cheer,
 }
 
 impl InteractionKind {
     /// All interaction kinds in cycle order.
-    pub const ALL: [Self; 4] = [Self::Greet, Self::Gift, Self::Dance, Self::Protect];
+    pub const ALL: [Self; 6] = [
+        Self::Greet,
+        Self::Gift,
+        Self::Dance,
+        Self::Protect,
+        Self::HighFive,
+        Self::Cheer,
+    ];
 
     /// Authoritative duration of the interaction in seconds.
     #[must_use]
@@ -128,6 +149,8 @@ impl InteractionKind {
             Self::Gift => 2.6,
             Self::Dance => 3.2,
             Self::Protect => 2.4,
+            Self::HighFive => 2.0,
+            Self::Cheer => 2.5,
         }
     }
 
@@ -138,7 +161,9 @@ impl InteractionKind {
             Self::Greet => Self::Gift,
             Self::Gift => Self::Dance,
             Self::Dance => Self::Protect,
-            Self::Protect => Self::Greet,
+            Self::Protect => Self::HighFive,
+            Self::HighFive => Self::Cheer,
+            Self::Cheer => Self::Greet,
         }
     }
 }
@@ -170,6 +195,37 @@ pub struct PlayerState {
     pub horse_pos: [f32; 2],
     #[serde(default)]
     pub horse_heading: f32,
+}
+
+/// Occupied boats use their rower's live pose. Parked boats retain this last pose.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct ParkedBoat {
+    pub index: u8,
+    pub pos: [f32; 2],
+    pub facing: f32,
+}
+
+/// Pack the town's windows into words to keep a fully open town within one Welcome frame.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct WindowMask(Vec<u32>);
+
+impl WindowMask {
+    #[must_use]
+    pub fn is_open(&self, index: usize) -> bool {
+        self.0
+            .get(index / 32)
+            .is_some_and(|word| word & (1 << (index % 32)) != 0)
+    }
+
+    pub fn toggle(&mut self, index: u16) -> bool {
+        let index = usize::from(index);
+        let word = index / 32;
+        if word >= self.0.len() {
+            self.0.resize(word + 1, 0);
+        }
+        self.0[word] ^= 1 << (index % 32);
+        self.is_open(index)
+    }
 }
 
 /// Replicated state of an active Knight <-> Princess duo interaction.
@@ -211,6 +267,9 @@ pub enum ClientMsg {
     DoorToggle {
         door_index: u16,
     },
+    WindowToggle {
+        window_index: u16,
+    },
     InteractionRequest {
         seq: u32,
         kind: InteractionKind,
@@ -239,6 +298,8 @@ pub enum ServerMsg {
         assigned_role: CharacterRole,
         initial_pos: [f32; 2],
         open_doors: Vec<u16>,
+        open_windows: WindowMask,
+        parked_boats: Vec<ParkedBoat>,
         players: Vec<PlayerState>,
         active_interaction: Option<ActiveInteraction>,
     },
@@ -253,6 +314,13 @@ pub enum ServerMsg {
     DoorState {
         door_index: u16,
         open: bool,
+    },
+    WindowState {
+        window_index: u16,
+        open: bool,
+    },
+    BoatParked {
+        boat: ParkedBoat,
     },
     InteractionProposed {
         seq: u32,
@@ -472,6 +540,7 @@ mod tests {
         assert!(!NetAction::Jump.is_grounded());
         assert!(!NetAction::Swim.is_grounded());
         assert!(!NetAction::Mount.is_grounded());
+        assert!(!NetAction::Row(0).is_grounded());
 
         assert_eq!(InteractionKind::Greet.duration_secs(), 2.4);
         assert_eq!(InteractionKind::Gift.duration_secs(), 2.6);
@@ -500,6 +569,7 @@ mod tests {
                 horse_heading: -0.45,
             },
             ClientMsg::DoorToggle { door_index: 12 },
+            ClientMsg::WindowToggle { window_index: 900 },
             ClientMsg::InteractionRequest {
                 seq: 7,
                 kind: InteractionKind::Gift,
@@ -553,6 +623,8 @@ mod tests {
                 assigned_role: CharacterRole::Knight,
                 initial_pos: [0.0, -60.0],
                 open_doors: vec![4, 19],
+                open_windows: WindowMask::default(),
+                parked_boats: Vec::new(),
                 players: vec![player.clone()],
                 active_interaction: Some(active.clone()),
             },
@@ -567,6 +639,17 @@ mod tests {
             ServerMsg::DoorState {
                 door_index: 4,
                 open: true,
+            },
+            ServerMsg::WindowState {
+                window_index: 900,
+                open: true,
+            },
+            ServerMsg::BoatParked {
+                boat: ParkedBoat {
+                    index: 1,
+                    pos: [70.0, -55.0],
+                    facing: 1.2,
+                },
             },
             ServerMsg::InteractionProposed {
                 seq: 3,
@@ -675,7 +758,7 @@ mod tests {
 
     #[test]
     fn protocol_version_and_horse_field_serde_defaults() {
-        assert_eq!(PROTOCOL_VERSION, 2);
+        assert_eq!(PROTOCOL_VERSION, 3);
 
         let pose_json = br#"{"type":"PoseUpdate","seq":5,"pos":[1.0,-58.0],"feet":0.0,"facing":0.5,"speed":1.8,"phase":0.2,"action":"Walk","mounted":false}"#;
         let pose: ClientMsg =
