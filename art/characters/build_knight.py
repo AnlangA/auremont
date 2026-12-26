@@ -217,7 +217,7 @@ def _normalize_mesh_weights(
 
 
 def _add_knight_bones(arm_obj: bpy.types.Object) -> None:
-    """Add Cape.01/Cape.02, Scabbard (for mount clearance), and the 4 Socket_* nodes."""
+    """Add Scabbard (for mount clearance) and the 4 Socket_* nodes."""
     bpy.context.view_layer.objects.active = arm_obj
     bpy.ops.object.mode_set(mode="EDIT")
     eb = arm_obj.data.edit_bones
@@ -236,10 +236,6 @@ def _add_knight_bones(arm_obj: bpy.types.Object) -> None:
     head_pos = eb["J_Bip_C_Head"].head.copy()
     r_hand = eb["J_Bip_R_Hand"].head.copy()
     l_hand = eb["J_Bip_L_Hand"].head.copy()
-
-    # Draped cape bones anchored behind UpperChest
-    add_bone("Cape.01", (0.0, 0.115, chest_pos.z + 0.10), (0.0, 0.165, chest_pos.z - 0.30), "J_Bip_C_UpperChest", deform=True)
-    add_bone("Cape.02", (0.0, 0.165, chest_pos.z - 0.30), (0.0, 0.210, 0.42), "Cape.01", deform=True)
 
     # Hip scabbard bone (tilts cleanly outward in mount so sword never clips horse!)
     add_bone("Scabbard", (0.165, -0.02, hips_pos.z - 0.02), (0.235, 0.26, 0.48), "J_Bip_C_Hips", deform=True)
@@ -319,9 +315,9 @@ def _build_cuirass_from_tops(
     return cuirass
 
 
-def _build_knight_armor_and_cape(arm_obj: bpy.types.Object, body_obj: bpy.types.Object) -> List[bpy.types.Object]:
+def _build_knight_armor(arm_obj: bpy.types.Object, body_obj: bpy.types.Object) -> List[bpy.types.Object]:
     """Create steel/gold cuirass, chest sunburst crest & belt, pauldrons, vambraces,
-    poleyns & greaves, royal circlet, royal-navy/crimson velvet cape, and hip-sheathed KayKit sword.
+    poleyns & greaves, royal circlet, and hip-sheathed KayKit sword.
     """
     mats = [
         rig.make_pbr_material("Knight_SatinSteel", rig.hex_rgba("#C2CAD6"), metallic=0.86, roughness=0.28),
@@ -329,10 +325,8 @@ def _build_knight_armor_and_cape(arm_obj: bpy.types.Object, body_obj: bpy.types.
         rig.make_pbr_material("Knight_Gold", rig.hex_rgba("#E4B64D"), metallic=0.88, roughness=0.28),
         rig.make_pbr_material("Knight_Ruby", rig.hex_rgba("#CC1E44"), metallic=0.10, roughness=0.30),
         rig.make_pbr_material("Knight_Leather", rig.hex_rgba("#3E2418"), metallic=0.0, roughness=0.72),
-        rig.make_pbr_material("Knight_CapeNavy", rig.hex_rgba("#1C3268"), metallic=0.0, roughness=0.84),
-        rig.make_pbr_material("Knight_CapeCrimson", rig.hex_rgba("#8C1E2E"), metallic=0.0, roughness=0.84),
     ]
-    M_STEEL, M_BRIGHT, M_GOLD, M_RUBY, M_LEATHER, M_CAPE_NAVY, M_CAPE_CRIMSON = range(7)
+    M_STEEL, M_BRIGHT, M_GOLD, M_RUBY, M_LEATHER = range(5)
 
     created: List[bpy.types.Object] = []
 
@@ -347,14 +341,6 @@ def _build_knight_armor_and_cape(arm_obj: bpy.types.Object, body_obj: bpy.types.
                 return {"J_Bip_C_Hips": 0.85, "J_Bip_C_Spine": 0.15}
             if region == "scabbard":
                 return {"Scabbard": 1.0}
-            if region == "cape":
-                if z > 1.32:
-                    t = max(0.0, min(1.0, (1.44 - z) / 0.12))
-                    return {"J_Bip_C_UpperChest": 1.0 - 0.65 * t, "Cape.01": 0.65 * t}
-                elif z > 0.86:
-                    t = max(0.0, min(1.0, (1.32 - z) / 0.46))
-                    return {"Cape.01": 1.0 - t, "Cape.02": t}
-                return {"Cape.02": 1.0}
             if region in ("arm_l", "arm_r"):
                 side = "L" if region == "arm_l" else "R"
                 if abs(x) < 0.25:
@@ -377,7 +363,7 @@ def _build_knight_armor_and_cape(arm_obj: bpy.types.Object, body_obj: bpy.types.
     cuirass = _build_cuirass_from_tops(body_obj, arm_obj, mats[M_STEEL], mats[M_GOLD])
     created.append(cuirass)
 
-    # 2. Steel Gorget (covering school collar/V-neck), Chest Sunburst Emblem & Twin Gold Cape Clasps
+    # 2. Steel Gorget (covering school collar/V-neck) & Chest Sunburst Emblem
     pch = rig.PartSculptor("chest", mats)
     # Sculpted steel gorget wrapping cleanly around neck & upper chest
     pch.add_ring_loft(
@@ -404,8 +390,6 @@ def _build_knight_armor_and_cape(arm_obj: bpy.types.Object, body_obj: bpy.types.
         ang = i * math.pi / 4.0
         rl = 0.056 if i % 2 == 0 else 0.038
         pch.add_capsule(tuple(cc), (cc.x + math.cos(ang) * rl, cc.y - 0.004, cc.z + math.sin(ang) * rl), 0.004, 0.002, seg=6, cap_rings=2, mat_idx=M_GOLD)
-    for sgn in (-1.0, 1.0):
-        pch.add_ellipsoid((sgn * 0.125, -0.062, 1.412), (0.020, 0.016, 0.020), seg_u=10, seg_v=6, mat_idx=M_GOLD)
     # Sleek armored steel & gold gorget covering school shirt collar cleanly
     pch.add_ring_loft(
         [
@@ -521,23 +505,7 @@ def _build_knight_armor_and_cape(arm_obj: bpy.types.Object, body_obj: bpy.types.
     pcr.add_ellipsoid((0.0, -0.144, cz + 0.014), (0.013, 0.007, 0.016), seg_u=8, seg_v=6, mat_idx=M_RUBY)
     skin_part(pcr.build_object("Knight_Circlet", subsurf_levels=1), "circlet")
 
-    # 7. Flowing Royal-Navy & Crimson-Lined Velvet Cape (hem at z = 0.42m, clear of ground & horse!)
-    pc = rig.PartSculptor("cape", mats)
-
-    def cape_pos(u: float, v: float) -> Tuple[float, float, float]:
-        su = u * 2.0 - 1.0
-        z = 1.44 - v * 1.02
-        width = 0.175 + 0.145 * (v ** 0.85)
-        x = su * width
-        pleat = 0.018 * math.sin(su * 10.0) * (0.20 + 0.80 * v)
-        y = 0.105 + 0.105 * (v ** 0.85) - (su * su) * (0.045 * (1.0 - 0.35 * v)) + pleat
-        return (x, y, z)
-
-    pc.add_thick_shell(22, 12, lambda u, v: cape_pos(u, v * 0.93), thickness=0.018, mat_outer=M_CAPE_NAVY, mat_inner=M_CAPE_CRIMSON, wrap_u=False, crease_border=True)
-    pc.add_thick_shell(22, 2, lambda u, v: cape_pos(u, 0.93 + 0.07 * v), thickness=0.019, mat_outer=M_GOLD, mat_inner=M_GOLD, wrap_u=False, crease_border=True)
-    skin_part(pc.build_object("Knight_Cape", subsurf_levels=1), "cape")
-
-    # 8. Hip-Sheathed KayKit CC0 Sword + Concentric Leather/Gold Scabbard (weighted to 'Scabbard')
+    # 7. Hip-Sheathed KayKit CC0 Sword + Concentric Leather/Gold Scabbard (weighted to 'Scabbard')
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=str(SWORD_GLTF_PATH))
     sw_obj = next(o for o in bpy.data.objects if o not in before and o.type == "MESH")
@@ -647,9 +615,9 @@ def build_knight() -> Path:
         else:
             _set_principled_material(mat, img=img, blend_mode="OPAQUE", roughness=0.65, specular=0.22, double_sided=False)
 
-    # 4. Add Knight Cape/Scabbard/Socket bones & sculpted armor + cape + sword
+    # 4. Add Knight Scabbard/Socket bones & sculpted armor + sword
     _add_knight_bones(arm_obj)
-    extra_meshes = _build_knight_armor_and_cape(arm_obj, body_obj)
+    extra_meshes = _build_knight_armor(arm_obj, body_obj)
 
     # 5. Normalize all skin weights & ground strictly from boots (Shoes_01_CLOTH / Body)
     _normalize_mesh_weights(body_obj, arm_obj, "J_Bip_C_Hips")

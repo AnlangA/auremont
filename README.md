@@ -6,7 +6,7 @@
 
 - **开放湖畔王城场景**：由 [art/build.py](art/build.py) 程序化生成的王城、堡垒、礼拜堂、学院、歌剧院、码头、农庄及南郊，共 192 个可交互门扇入口，支持步行、攀爬、游泳、鸟瞰与旅行地图传送。
 - **骑士 & 美乐蒂公主（Blender 资产管线）**：
-  - 骑士（[assets/characters/knight/knight.glb](assets/characters/knight/knight.glb)）：CC0 动漫男性基础模型搭配哥特钢甲、披风与腰间佩剑。
+  - 骑士（[assets/characters/knight/knight.glb](assets/characters/knight/knight.glb)）：CC0 动漫男性基础模型搭配哥特钢甲与腰间佩剑。
   - 美乐蒂公主（[assets/characters/princess/princess.glb](assets/characters/princess/princess.glb)）：CC0 动漫少女原版服饰搭配原创美乐蒂风兔耳头巾、黄花与蝴蝶结。
   - **双坐骑 & 马术骑姿**：骑士枣红战马（[assets/mounts/warhorse/warhorse.glb](assets/mounts/warhorse/warhorse.glb)）与公主樱粉白马（[assets/mounts/princess_horse/princess_horse.glb](assets/mounts/princess_horse/princess_horse.glb)），配连续蒙皮缰绳、前后开口马镫与解析 2-Bone IK 对称马术坐姿。
 - **骑士 ↔ 公主动作交互**：支持致意（Greet）、赠礼玫瑰（Gift）、共舞（Dance）、守护（Protect）与单人角色切换 / 双人联机同步。
@@ -85,4 +85,4 @@ Linux `systemd` 部署模板位于 [deploy/linux/](deploy/linux/)。
 
 - 角色、马匹、动作库与武器基础素材均采用 **CC0 1.0** 开源素材，完整来源与修改记录见 [art/characters/ATTRIBUTION.md](art/characters/ATTRIBUTION.md)。
 - 场景 PBR 材质来源与作者清单见 [art/scans/index.json](art/scans/index.json)（Poly Haven CC0 授权）。
-- 原创脚本、Rust 代码、美乐蒂头巾、骑士盔甲披风、马具与玫瑰道具均在本仓库中以源码形式提供。
+- 原创脚本、Rust 代码、美乐蒂头巾、骑士盔甲、马具与玫瑰道具均在本仓库中以源码形式提供。
