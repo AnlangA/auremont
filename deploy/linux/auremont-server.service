@@ -1,0 +1,17 @@
+[Unit]
+Description=Auremont Authoritative Multiplayer Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=auremont
+WorkingDirectory=/opt/auremont
+ExecStart=/opt/auremont/auremont-server --bind 0.0.0.0:7878 --tick-hz 30 --max-clients 2
+Restart=on-failure
+RestartSec=2
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

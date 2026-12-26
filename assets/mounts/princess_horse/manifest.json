@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "id": "princess_horse",
+  "display_name": "Sakura Pearl Steed",
+  "display_name_zh": "樱粉白马",
+  "model_path": "princess_horse.glb",
+  "scene_index": 0,
+  "scale": 1.0,
+  "yaw_offset_rad": 3.14159265,
+  "socket_saddle": "Socket_Saddle",
+  "walk_stride_m": 1.9,
+  "gallop_stride_m": 5.2,
+  "animations": {
+    "idle": "AnimalArmature|Idle",
+    "walk": "AnimalArmature|Walk",
+    "gallop": "AnimalArmature|Gallop",
+    "jump": "AnimalArmature|Gallop_Jump"
+  }
+}

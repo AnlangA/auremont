@@ -1,0 +1,34 @@
+# Rust build artifacts & packaged local bundles
+/target/
+/Auremont.app/
+*.log
+
+# OS & Python caches
+.DS_Store
+__pycache__/
+*.py[cod]
+.env
+.env.*
+
+# Large generated Blender & world exports (rebuild via art/build.py & art/characters/build_all.py)
+/Auremont.blend
+/assets/auremont.glb
+/art/characters/*.blend
+*.blend[0-9]
+
+# Generated / cached texture maps & raw third-party source binaries
+# (see art/scans/index.json and art/characters/ATTRIBUTION.md for upstream CC0 sources)
+/art/maps/
+/art/scans/*.jpg
+/art/scans/*.png
+/art/scans/*.exr
+/art/scans/*.hdr
+/art/characters/sources/**/*.vrm
+/art/characters/sources/**/*.glb
+/art/characters/sources/**/*.gltf
+/art/characters/sources/**/*.bin
+/art/characters/sources/**/*.png
+/sound_sources/
+
+# Local gallery captures, demo videos & verification previews
+/previews/

@@ -1,0 +1,28 @@
+[workspace]
+members = [".", "crates/auremont_proto", "crates/auremont_server"]
+resolver = "2"
+
+[package]
+name = "auremont"
+edition = "2021"
+version = "0.1.0"
+
+[dependencies]
+auremont-proto = { path = "crates/auremont_proto" }
+bevy = { version = "0.15.3", default-features = false, features = ["animation", "bevy_gltf", "bevy_winit", "bevy_ui", "default_font", "png", "jpeg", "hdr", "bevy_audio", "wav", "multi_threaded", "tonemapping_luts", "x11"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.dev]
+debug = 0
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+strip = true
+
+[lints.clippy]
+type_complexity = "allow"
+too_many_arguments = "allow"

@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "mounts": {
+    "knight": "mounts/warhorse/manifest.json",
+    "princess": "mounts/princess_horse/manifest.json"
+  }
+}

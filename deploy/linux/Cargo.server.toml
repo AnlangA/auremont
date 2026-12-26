@@ -1,0 +1,8 @@
+# Server-only workspace manifest for Linux/Docker builds so compiling
+# auremont-server never pulls Bevy, X11, or ALSA dependencies.
+[workspace]
+members = ["crates/auremont_proto", "crates/auremont_server"]
+resolver = "2"
+
+[profile.release]
+strip = true

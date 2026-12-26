@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "id": "princess",
+  "display_name": "Melody Princess",
+  "display_name_zh": "美乐蒂公主",
+  "model_path": "princess.glb",
+  "scene_index": 0,
+  "scale": 1.0,
+  "yaw_offset_rad": 3.14159265,
+  "height_m": 1.62,
+  "collision_radius_m": 0.28,
+  "mount_seat_offset_y": -0.885,
+  "mount_seat_offset_z": 0.06,
+  "walk_stride_m": 1.2,
+  "run_stride_m": 2.16,
+  "animations": {
+    "idle": "idle",
+    "walk": "walk",
+    "run": "run",
+    "jump": "jump",
+    "fall": "fall",
+    "roll": "roll",
+    "climb": "climb",
+    "swim": "swim",
+    "mount": "mount",
+    "greet": "greet",
+    "gift_give": "gift_give",
+    "gift_receive": "gift_receive",
+    "dance": "dance",
+    "protect": "protect"
+  },
+  "sockets": {
+    "right_hand": "Socket_RightHand",
+    "left_hand": "Socket_LeftHand",
+    "chest_front": "Socket_ChestFront",
+    "head_top": "Socket_HeadTop"
+  }
+}

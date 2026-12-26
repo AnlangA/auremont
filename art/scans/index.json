@@ -1,0 +1,243 @@
+{
+  "white_sandstone_bricks_03": {
+    "Diffuse": "white_sandstone_bricks_03_diff_2k.jpg",
+    "nor_gl": "white_sandstone_bricks_03_nor_gl_2k.jpg",
+    "arm": "white_sandstone_bricks_03_arm_1k.jpg",
+    "name": "White Sandstone Bricks 03",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "source": "https://polyhaven.com/a/white_sandstone_bricks_03"
+  },
+  "medieval_blocks_03": {
+    "Diffuse": "medieval_blocks_03_diff_2k.jpg",
+    "nor_gl": "medieval_blocks_03_nor_gl_2k.jpg",
+    "arm": "medieval_blocks_03_arm_1k.jpg",
+    "name": "Medieval Blocks 03",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "source": "https://polyhaven.com/a/medieval_blocks_03"
+  },
+  "castle_brick_07": {
+    "Diffuse": "castle_brick_07_diff_2k.jpg",
+    "nor_gl": "castle_brick_07_nor_gl_2k.jpg",
+    "arm": "castle_brick_07_arm_1k.jpg",
+    "name": "Castle Brick 07",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "source": "https://polyhaven.com/a/castle_brick_07"
+  },
+  "old_sandstone_02": {
+    "Diffuse": "old_sandstone_02_diff_2k.jpg",
+    "nor_gl": "old_sandstone_02_nor_gl_2k.jpg",
+    "arm": "old_sandstone_02_arm_1k.jpg",
+    "name": "Old Sandstone 02",
+    "authors": [
+      "Dimitrios Savva"
+    ],
+    "source": "https://polyhaven.com/a/old_sandstone_02"
+  },
+  "medieval_wall_01": {
+    "Diffuse": "medieval_wall_01_diff_2k.jpg",
+    "nor_gl": "medieval_wall_01_nor_gl_2k.jpg",
+    "arm": "medieval_wall_01_arm_1k.jpg",
+    "name": "Medieval Wall 01",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "source": "https://polyhaven.com/a/medieval_wall_01"
+  },
+  "roof_slates_02": {
+    "Diffuse": "roof_slates_02_diff_2k.jpg",
+    "nor_gl": "roof_slates_02_nor_gl_2k.jpg",
+    "arm": "roof_slates_02_arm_1k.jpg",
+    "name": "Roof Slates 02",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "source": "https://polyhaven.com/a/roof_slates_02"
+  },
+  "roof_slates_03": {
+    "Diffuse": "roof_slates_03_diff_2k.jpg",
+    "nor_gl": "roof_slates_03_nor_gl_2k.jpg",
+    "arm": "roof_slates_03_arm_1k.jpg",
+    "name": "Roof Slates 03",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "source": "https://polyhaven.com/a/roof_slates_03"
+  },
+  "clay_roof_tiles_03": {
+    "Diffuse": "clay_roof_tiles_03_diff_2k.jpg",
+    "nor_gl": "clay_roof_tiles_03_nor_gl_2k.jpg",
+    "arm": "clay_roof_tiles_03_arm_1k.jpg",
+    "name": "Clay Roof Tiles 03",
+    "authors": [
+      "Amal Kumar"
+    ],
+    "source": "https://polyhaven.com/a/clay_roof_tiles_03"
+  },
+  "cobblestone_floor_02": {
+    "Diffuse": "cobblestone_floor_02_diff_2k.jpg",
+    "nor_gl": "cobblestone_floor_02_nor_gl_2k.jpg",
+    "arm": "cobblestone_floor_02_arm_1k.jpg",
+    "name": "Cobblestone Floor 02",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "source": "https://polyhaven.com/a/cobblestone_floor_02"
+  },
+  "cobblestone_01": {
+    "Diffuse": "cobblestone_01_diff_2k.jpg",
+    "nor_gl": "cobblestone_01_nor_gl_2k.jpg",
+    "arm": "cobblestone_01_arm_1k.jpg",
+    "name": "Cobblestone 01",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "source": "https://polyhaven.com/a/cobblestone_01"
+  },
+  "worn_plaster_wall": {
+    "Diffuse": "worn_plaster_wall_diff_2k.jpg",
+    "nor_gl": "worn_plaster_wall_nor_gl_2k.jpg",
+    "arm": "worn_plaster_wall_arm_1k.jpg",
+    "name": "Worn Plaster Wall",
+    "authors": [
+      "Dimitrios Savva"
+    ],
+    "source": "https://polyhaven.com/a/worn_plaster_wall"
+  },
+  "medieval_wood": {
+    "Diffuse": "medieval_wood_diff_2k.jpg",
+    "nor_gl": "medieval_wood_nor_gl_2k.jpg",
+    "arm": "medieval_wood_arm_1k.jpg",
+    "name": "Medieval Wood",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "source": "https://polyhaven.com/a/medieval_wood"
+  },
+  "oak_wood_planks": {
+    "Diffuse": "oak_wood_planks_diff_2k.jpg",
+    "nor_gl": "oak_wood_planks_nor_gl_2k.jpg",
+    "arm": "oak_wood_planks_arm_1k.jpg",
+    "name": "Oak Wood Planks",
+    "authors": [
+      "Dimitrios Savva"
+    ],
+    "source": "https://polyhaven.com/a/oak_wood_planks"
+  },
+  "old_wooden_floor_01": {
+    "Diffuse": "old_wooden_floor_01_diff_2k.jpg",
+    "nor_gl": "old_wooden_floor_01_nor_gl_2k.jpg",
+    "arm": "old_wooden_floor_01_arm_1k.jpg",
+    "name": "Old Wooden Floor 01",
+    "authors": [
+      "Charlotte Baglioni",
+      "Dario Barresi"
+    ],
+    "source": "https://polyhaven.com/a/old_wooden_floor_01"
+  },
+  "grass_ground": {
+    "Diffuse": "grass_ground_diff_2k.jpg",
+    "nor_gl": "grass_ground_nor_gl_2k.jpg",
+    "arm": "grass_ground_arm_1k.jpg",
+    "name": "Grass Ground",
+    "authors": [
+      "Charlotte Baglioni"
+    ],
+    "source": "https://polyhaven.com/a/grass_ground"
+  },
+  "brown_mud_rocks_01": {
+    "Diffuse": "brown_mud_rocks_01_diff_2k.jpg",
+    "nor_gl": "brown_mud_rocks_01_nor_gl_2k.jpg",
+    "arm": "brown_mud_rocks_01_arm_1k.jpg",
+    "name": "Brown Mud Rocks 01",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "source": "https://polyhaven.com/a/brown_mud_rocks_01"
+  },
+  "marble_rock_01": {
+    "Diffuse": "marble_rock_01_diff_1k.jpg",
+    "nor_gl": "marble_rock_01_nor_gl_1k.jpg",
+    "arm": "marble_rock_01_arm_1k.jpg",
+    "name": "Marble Rock 01",
+    "authors": [
+      "Amal Kumar"
+    ],
+    "source": "https://polyhaven.com/a/marble_rock_01"
+  },
+  "large_sandstone_blocks_01": {
+    "Diffuse": "large_sandstone_blocks_01_diff_2k.jpg",
+    "nor_gl": "large_sandstone_blocks_01_nor_gl_2k.jpg",
+    "arm": "large_sandstone_blocks_01_arm_1k.jpg",
+    "name": "Large Sandstone Blocks 01",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "source": "https://polyhaven.com/a/large_sandstone_blocks_01"
+  },
+  "castle_brick_01": {
+    "Diffuse": "castle_brick_01_diff_2k.jpg",
+    "nor_gl": "castle_brick_01_nor_gl_2k.jpg",
+    "arm": "castle_brick_01_arm_1k.jpg",
+    "name": "Castle Brick 01",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "source": "https://polyhaven.com/a/castle_brick_01"
+  },
+  "white_plaster_rough_02": {
+    "Diffuse": "white_plaster_rough_02_diff_1k.jpg",
+    "nor_gl": "white_plaster_rough_02_nor_gl_1k.jpg",
+    "arm": "white_plaster_rough_02_arm_1k.jpg",
+    "name": "White Plaster Rough 02",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "source": "https://polyhaven.com/a/white_plaster_rough_02"
+  },
+  "oak_veneer_02": {
+    "Diffuse": "oak_veneer_02_diff_1k.jpg",
+    "nor_gl": "oak_veneer_02_nor_gl_1k.jpg",
+    "arm": "oak_veneer_02_arm_1k.jpg",
+    "name": "Oak Veneer 02",
+    "authors": [
+      "Jenelle van Heerden"
+    ],
+    "source": "https://polyhaven.com/a/oak_veneer_02"
+  },
+  "marble_mosaic_tiles": {
+    "Diffuse": "marble_mosaic_tiles_diff_2k.jpg",
+    "nor_gl": "marble_mosaic_tiles_nor_gl_2k.jpg",
+    "arm": "marble_mosaic_tiles_arm_1k.jpg",
+    "name": "Marble Mosaic Tiles",
+    "authors": [
+      "Amal Kumar"
+    ],
+    "source": "https://polyhaven.com/a/marble_mosaic_tiles"
+  },
+  "patterned_cobblestone_02": {
+    "Diffuse": "patterned_cobblestone_02_diff_2k.jpg",
+    "nor_gl": "patterned_cobblestone_02_nor_gl_2k.jpg",
+    "arm": "patterned_cobblestone_02_arm_1k.jpg",
+    "name": "Patterned Cobblestone 02",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "source": "https://polyhaven.com/a/patterned_cobblestone_02"
+  },
+  "jolcham_oak_bark_01": {
+    "Diffuse": "jolcham_oak_bark_01_diff_1k.jpg",
+    "nor_gl": "jolcham_oak_bark_01_nor_gl_1k.jpg",
+    "arm": "jolcham_oak_bark_01_arm_1k.jpg",
+    "name": "Jolcham Oak Bark 01",
+    "authors": [
+      "Charlotte Baglioni"
+    ],
+    "source": "https://polyhaven.com/a/jolcham_oak_bark_01"
+  }
+}

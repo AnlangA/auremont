@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "roles": {
+    "knight": "characters/knight/manifest.json",
+    "princess": "characters/princess/manifest.json"
+  }
+}
