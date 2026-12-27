@@ -26,6 +26,7 @@ fn volume(p: Vec2, y: f32, a: f32) -> [(Vec3, f32); 6] {
 pub fn toggle(v: &mut View, w: &World) {
     let m = &v.motion;
     if !matches!(m.action, Action::Idle | Action::Walk | Action::Run)
+        || crate::motion::wilderness(v.pos)
         || (m.feet - ground(v.pos)).abs() > 0.45
     {
         v.horse_hint = 1.6;

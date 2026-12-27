@@ -295,10 +295,16 @@ def _herb_walk():
             atelier.roof(0,-13.5,31,4.76)
             with frame(5.98,5.98):
                 box(0,0,-.017,8.06,8.06,.049,'grass')
+                # A pair of little walks leads past either side of the tree.
+                for s in (-1,1):
+                    box(s*2,0,.007,2.08,1.48,.018,'gravel')
+                    box(s*3.5,0,.011,1.04,1.68,.023,IVORY)
                 for s in (-1,1):
                     box(0,3.65*s,.312,7.58,.617,.629,'hedge')
-                    box(3.65*s,0,.312,.617,7.37,.629,'hedge')
-                block(0,0,7.77,7.77)
+                    block(0,3.65*s,7.58,.617)
+                    for t in (-1,1):
+                        box(3.65*s,2.31*t,.312,.617,2.75,.629,'hedge')
+                        block(3.65*s,2.31*t,.617,2.75)
                 garden.tree(0,0,.012,.988,2)
                 garden.bed(0,-2.04,.014,4.63,1.36)
                 garden.bed(0,2.04,.014,4.63,1.36)
@@ -322,10 +328,19 @@ def _garth():
         x=10.33*s
         box(x,-19.32,-.018,11.13,26.81,.048,'grass')
         for j in (-1,1):
-            box(x+j*5.22,-19.32,.276,.452,26.14,.578,'hedge')
-            block(x+j*5.22,-19.32,.452,26.14)
+            # Paired gates between the lamps lead around the lavender beds.
+            for lo,hi in ((-32.39,-27.91),(-25.75,-12.89),(-10.73,-6.25)):
+                box(x+j*5.22,(lo+hi)/2,.276,.452,hi-lo,.578,'hedge')
+                block(x+j*5.22,(lo+hi)/2,.452,hi-lo)
             box(x,-19.32+j*12.88,.276,10.29,.451,.578,'hedge')
             block(x,-19.32+j*12.88,10.29,.451)
+            y = -19.32 + j*7.51
+            box(x,y,.012,12.04,1.76,.009,'gravel')
+            for t in (-1,1):
+                box(x+t*5.22,y,.017,.72,1.96,.018,IVORY)
+                for edge in (-1,1):
+                    box(x+t*5.22,y+edge*1.158,.36,.52,.52,.72,'stone')
+                    cyl(x+t*5.22,y+edge*1.158,.78,.39,.15,IVORY,8,.28)
         for y in (-9.14,-19.32,-29.5):
             garden.tree(x,y,.012,1.125,2 if y!=-19.32 else (0 if s>0 else 1))
         for y in (-14.27,-24.37):

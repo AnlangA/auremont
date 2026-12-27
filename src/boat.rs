@@ -80,7 +80,7 @@ impl Skiff {
     }
 
     // Squared distance to a capsule spine covering the keel from stern to bow.
-    fn distance_squared(&self, p: Vec2) -> f32 {
+    pub(crate) fn distance_squared(&self, p: Vec2) -> f32 {
         let forward = bow(self.facing);
         let d = p - self.pos;
         (d - forward * d.dot(forward).clamp(-1.48, 1.63)).length_squared()
@@ -149,7 +149,7 @@ fn available(v: &View) -> Option<usize> {
         && v.motion.feet.abs() < 0.4
         && piers().any(|(end, out)| {
             let offset = v.pos - end;
-            (-3.0..=0.3).contains(&offset.dot(out)) && offset.x.abs() < 2.75
+            (-3.0..=0.3).contains(&offset.dot(out)) && offset.perp_dot(out).abs() < 2.75
         });
     if !deck && v.motion.action != Action::Swim {
         return None;
@@ -178,17 +178,22 @@ pub fn hint(v: &View) -> Option<[&'static str; 2]> {
     if v.boats.active.is_some() {
         return Some(if landing(v.pos).is_some() {
             [
-                "W/S 划船 · A/D 转向 · E 靠岸",
-                "W/S Row · A/D Steer · E Land",
+                "W/S 划船 · 松开滑行 · A/D 转向 · E 靠岸",
+                "W/S Row · Release to glide · A/D Steer · E Land",
             ]
         } else {
             [
-                "W/S 划船 · A/D 转向 · E 下水",
-                "W/S Row · A/D Steer · E Swim",
+                "W/S 划船 · 松开滑行 · A/D 转向 · E 下水",
+                "W/S Row · Release to glide · A/D Steer · E Swim",
             ]
         });
     }
-    available(v).map(|_| ["E 上船", "E Board skiff"])
+    available(v).map(|_| {
+        [
+            "[ E ]  上船    W/S 划船    A/D 转向",
+            "[ E ]  Board skiff    W/S Row    A/D Steer",
+        ]
+    })
 }
 
 fn take_seat(v: &mut View, boat: Skiff) {
@@ -285,7 +290,8 @@ pub fn row(v: &mut View, input: &Input, world: &World, dt: f32) {
     let target = speed * thrust * if thrust < 0. { 0.58 } else { 1. };
     let drive = (boat.phase * TAU).sin().max(0.);
     let response = if thrust == 0. {
-        1.7
+        // Coast through the recovery stroke, then settle firmly at the berth.
+        0.85 + 0.85 / (1. + boat.speed.abs())
     } else {
         0.55 + drive * 4.1
     };
@@ -385,15 +391,19 @@ fn bind_parts(
     }
 }
 
-fn position_parts(view: Res<View>, mut parts: Query<(&BoatPart, &mut Transform)>) {
+fn position_parts(view: Res<View>, time: Res<Time>, mut parts: Query<(&BoatPart, &mut Transform)>) {
     for (part, mut transform) in &mut parts {
         let boat = view.boats.skiffs[part.id];
-        let next = if part.side == 0. {
+        let mut next = if part.side == 0. {
             Transform::from_translation(point(boat.pos, WATER))
                 .with_rotation(Quat::from_rotation_y(-boat.facing))
         } else {
             oar(boat, part.side)
         };
+        // Use the same tide for all three pieces, with a different phase per hull.
+        if view.boats.active != Some(part.id) && !boat.remote {
+            next.translation.y += 0.018 * (time.elapsed_secs() * 2.1 + part.id as f32).sin();
+        }
         transform.set_if_neq(next);
     }
 }
@@ -408,13 +418,18 @@ mod tests {
         let world = World {
             town: &Town::new(r#"{"blocks":[],"doors":[]}"#),
             surface: &Surface::default(),
-            lake: &Lake(vec![255; 5120 * 5120 / 8]),
+            lake: &Lake(std::fs::read("assets/lake.bin").unwrap()),
         };
-        for pier in 28..=31 {
-            let mut v = View::default();
-            v.jump(pier);
+        let mut used = std::collections::HashSet::new();
+        for (end, out) in piers() {
+            let mut v = View {
+                aerial: false,
+                pos: end - out * 1.5,
+                ..default()
+            };
             let start = v.pos;
-            let id = available(&v).expect("berth adjacent to travel stop");
+            let id = available(&v).expect("Every pier needs a skiff");
+            assert!(used.insert(id), "Two piers share skiff {id}");
             v.boats.skiffs[id].remote = true;
             assert!(!toggle(&mut v, &world));
             v.boats.skiffs[id].remote = false;
@@ -432,6 +447,15 @@ mod tests {
             for _ in 0..120 {
                 row(&mut v, &forward, &world, 1. / 60.);
             }
+            let release = v.pos;
+            let speed = v.motion.speed;
+            for _ in 0..30 {
+                row(&mut v, &Input::default(), &world, 1. / 60.);
+            }
+            assert!(
+                (v.pos - release).dot(out) > 0.8 && v.motion.speed < speed,
+                "Glide at skiff {id}"
+            );
             let parked = v.pos;
             assert!(parked.distance(berth) > 4.);
             assert!(toggle(&mut v, &world));

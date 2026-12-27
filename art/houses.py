@@ -111,20 +111,26 @@ def _leaded(x,z,w,h,inside,lit):
             face(p,glass[idx])
 
 
-def _casement(x,z,w,h,colour=None,inside=False,sill=True,lit=False):
+def _casement(x,z,w,h,colour=None,inside=False,sill=True,lit=False,balcony=False):
     for sign in (-1,1):
         box(x+sign*(w/2+.037),-.037,z+h/2,.075,.09,h+.15,"timber")
         box(x,-.037,z+h/2+sign*(h/2+.037),w,.09,.075,"timber")
     if not inside:
         # The thickest street wall is .32 deep behind the .085 inset.
         # Stop there so the stair stringer cannot be mistaken for a wall skin.
-        with sash(x,-.085,z,w,h,max_depth=.42):
+        with sash(x,-.085,z,w,h,max_depth=.42,passage=balcony):
             box(x,-.085,z+h/2,w,.021,h,"iron")
             _leaded(x,z,w,h,False,lit)
             with frame(0,-.17,0,pi):
                 _leaded(-x,z,w,h,True,lit)
             box(x,-.109,z+h/2,.054,.043,h,"oak")
             box(x,-.108,z+h*.63,w,.044,.06,"oak")
+            if balcony:
+                # Low kick plate and latch on both sides of the French window.
+                box(x,-.085,z+.097,w,.076,.194,"oak")
+                box(x+w*.45,-.085,z+h*.48,.091,.064,.245,"iron")
+                for side in (-1,1):
+                    ball(x+w*.45,-.085+side*.061,z+h*.48,.045,.042,.045,"gold")
             if w > 1.5:
                 for k in (-1,1):
                     box(x+k*w*.247,-.106,z+h/2,.047,.047,h,"oak")
@@ -336,30 +342,31 @@ def _drapes(x,z,w,h,cloth):
 
 def _balcony(i,accent):
     """Street-side wooden gallery with a forged diamond guard and carved posts."""
-    box(0,-.423,.206,2.376,.873,.129,'floor')
-    box(0,-.85,.196,2.42,.082,.193,'timber')
-    box(0,-.896,.245,2.42,.021,.032,'pine')
-    box(0,-.786,.97,2.354,.139,.095,'oak')
-    box(0,-.786,.378,2.264,.059,.074,'iron')
+    # Leave clearance for a full quarter-turn of the outward-swinging leaf.
+    box(0,-.759,.011,2.376,1.54,.129,'floor')
+    box(0,-1.52,0,2.42,.082,.193,'timber')
+    box(0,-1.566,.049,2.42,.021,.032,'pine')
+    box(0,-1.456,.97,2.354,.139,.095,'oak')
+    box(0,-1.456,.378,2.264,.059,.074,'iron')
     for s in (-1,1):
         x=s*1.077
-        box(x,-.788,.673,.106,.119,.957,'timber')
-        cyl(x,-.788,1.157,.095,.134,'gold',6,.012)
-        box(x,-.412,.962,.121,.764,.102,'oak')
-        for y in (-.266,-.51):
-            box(x,y,.606,.053,.057,.624,'iron')
+        box(x,-1.458,.605,.106,.119,1.093,'timber')
+        cyl(x,-1.458,1.157,.095,.134,'gold',6,.012)
+        box(x,-.743,.962,.121,1.434,.102,'oak')
+        for y in (-.29,-.61,-.93,-1.25):
+            box(x,y,.504,.053,.057,.84,'iron')
         # Cantilever nestled into the timber course just above the door.
-        box(s*.725,-.403,.068,.144,.876,.168,'oak')
-        bar((s*.725,-.128,-.232),(s*.725,-.644,.014),.131,.116,'timber')
+        box(s*.98,-.741,-.127,.144,1.481,.168,'oak')
+        bar((s*.98,-.128,-.466),(s*.98,-1.195,-.157),.131,.116,'timber')
     for k in range(-2,3):
         x=k*.426
         if i%2:
-            box(x,-.79,.657,.078,.065,.559,accent)
-            solid([(x,.474),(x+.111,.659),(x,.844),(x-.111,.659)],-.848,-.824,'gold')
+            box(x,-1.46,.657,.078,.065,.559,accent)
+            solid([(x,.474),(x+.111,.659),(x,.844),(x-.111,.659)],-1.518,-1.494,'gold')
         else:
             for s in (-1,1):
-                bar((x+s*.212,-.78,.384),(x-s*.212,-.78,.94),.042,.042,'iron')
-            solid([(x,.55),(x+.069,.66),(x,.77),(x-.069,.66)],-.839,-.802,'gold')
+                bar((x+s*.212,-1.45,.384),(x-s*.212,-1.45,.94),.042,.042,'iron')
+            solid([(x,.55),(x+.069,.66),(x,.77),(x-.069,.66)],-1.509,-1.472,'gold')
 
 
 def _landscape(seed):
@@ -516,7 +523,11 @@ def _street(i,w,d,accent):
 
 def _upper(i,w,d,paint,accent):
     levels=2 if i%22 in (3,8,9,11) else 1
+    has_balcony = i%4 in (1,2) or levels==2
     h=2.53 if levels==2 else 2.65
+    if has_balcony and levels==1 and _MERCHANTS[i][-1]=="side":
+        # A side-facing roof drops its rafter ends over the balcony doorway.
+        h += .35
     base=3.2
     x, y, width, run = _stairwell(w,d)
     start, end = y-run/2, y+run/2
@@ -550,9 +561,16 @@ def _upper(i,w,d,paint,accent):
                 box(0,.8,.727,1.01,.52,.162,"linen")
         for j,(wall_x,wall_y,a,f) in enumerate(((0,-.18,0,u),(u,d/2,pi/2,v),(0,d+.18,pi,u),(-u,d/2,-pi/2,v))):
             with frame(wall_x,wall_y,z,a):
+                balcony = j==0 and k==0 and has_balcony
                 box(0,.10,h/2,2*f,.20,h,paint if k==0 else "plaster")
-                box(0,0,.09,2*f+.175,.175,.197,"timber")
-                box(0,0,.221,2*f+.19,.19,.053,"oak")
+                for y0,z0,w0,d0,h0,m in ((0,.09,2*f+.175,.175,.197,"timber"),
+                                         (0,.221,2*f+.19,.19,.053,"oak"),
+                                         (-.049,.847,2*f,.122,.096,"timber")):
+                    if balcony:
+                        for side in (-1,1):
+                            box(side*(w0+1.16)/4,y0,z0,(w0-1.16)/2,d0,h0,m)
+                    else:
+                        box(0,y0,z0,w0,d0,h0,m)
                 # Corner posts / braces. Side and rear façades get fewer lights.
                 for s in (-1,1):
                     xx=s*(f-.081)
@@ -560,16 +578,18 @@ def _upper(i,w,d,paint,accent):
                     box(s*f/3,-.039,h/2,.152,.138,h,"timber")
                     if j==0:
                         bar((xx,-.039,.286),(s*(f/3+.067),-.039,.792),.119,.135,"timber")
-                        if (i+k)%2==0:
+                        if not balcony and (i+k)%2==0:
                             bar((s*f/3,-.039,.288),(s*.034,-.039,.777),.097,.133,"timber")
                     else:
                         bar((xx,-.039,.313),(s*(f/3+.068),-.039,.848),.123,.127,"timber")
                         bar((s*.039,-.04,.273),(s*f/3,-.04,h-.119),.139,.129,"timber")
                     if not k and j!=2:
                         box(s*f/3,-.017,-.133,.143,.37,.274,"oak")
-                box(0,-.049,.847,2*f,.122,.096,"timber")
                 for t in range(-1,2):
                     if t==0 and j!=0:
+                        continue
+                    if balcony and t==0:
+                        _casement(0,.076,1.16,2.1,accent,sill=False,balcony=True)
                         continue
                     ww=min(1.084,f*.304) if j==0 else .913
                     xx=t*f*.665
@@ -578,7 +598,7 @@ def _upper(i,w,d,paint,accent):
                     if j==0 and (t==0 or (i+k)%2==1):
                         _boxgarden(xx,ww+.166,.825,i+t)
                 if j==0:
-                    if k==0 and (i%4 in (1,2) or levels==2):
+                    if balcony:
                         _balcony(i,accent)
                     for t in (-1,1):
                         xx=t*(f-.079)

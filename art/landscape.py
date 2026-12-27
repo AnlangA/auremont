@@ -264,6 +264,7 @@ def _distant_fir(rng, x, y, z, h, autumn=False):
 
 def _landing(rng):
     """Rocky margins frame the broad, level southern headland."""
+    import ridge
     group('Lake | Southern headland')
     for sign in (-1, 1):
         with frame(0, -75, 0, pi):
@@ -284,8 +285,9 @@ def _landing(rng):
     def height(x, s):
         z = min(1, s/22)*max(0, 24 + 6*sin(x*.28) + 4*cos(.22*x+.27*s)
                               + 8*cos(.07*x-.13*s))
-        return (z - max(0,abs(x) - (45 + s*.37))*2 - .12
-                - max(0,s-52)*1.91)
+        natural = (z - max(0,abs(x) - (45 + s*.37))*2 - .12
+                   - max(0,s-52)*1.91)
+        return ridge.grade(x,ordinate(s),natural)
     prev = None
     for i in range(31):
         s = i*2.6
@@ -301,16 +303,22 @@ def _landing(rng):
     for i in range(29):
         x = rng.uniform(-45,45)
         s = rng.uniform(2.35,6)
+        if not ridge.clear_of_trail(x,ordinate(s),3.2):
+            continue
         _fir(rng, x, -151-s, height(x,s)-.68, rng.uniform(4,9),
              rng.choice((SPRUCE, SPRUCE, LARCH)))
     for i in range(90):
         x = rng.uniform(-45,45)
         s = rng.uniform(1.37,2.36)
+        if not ridge.clear_of_trail(x,ordinate(s),1.5):
+            continue
         _shrub(rng, x, -151-s, height(x,s)-.26, rng.uniform(.8,1.4),
                rng.choice((TURF, SPRUCE, LARCH)))
     for i in range(379):
         s = rng.uniform(6,52)
         x = rng.uniform(-46-s*.25,46+s*.25)
+        if not ridge.clear_of_trail(x,ordinate(s),4.6):
+            continue
         _distant_fir(rng, x, ordinate(s), height(x,s)-.71, rng.uniform(5.5,13),
                      rng.random()<.17)
     # The new southern promenades see the previously distant reverse side of
@@ -345,6 +353,12 @@ def _landing(rng):
                     _cobble(cliffs,side*(edge+.87*reach+cliffs.uniform(-.92,.92)),
                             y+cliffs.uniform(-1.36,1.36),cliffs.uniform(.2,.64),
                             cliffs.uniform(.28,.94))
+
+    def ground(x,y):
+        t = -151-y
+        s = t if t <= 42 else 42+(t-42)/.73
+        return max(-6.,height(x,s))
+    ridge.build(ground)
 
 
 def _noise(x, y, seed):

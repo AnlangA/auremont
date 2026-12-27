@@ -140,7 +140,9 @@ def countryside():
         block(45*s,-128,.5,46)
         block(45*s,-86.1,.5,22.2)
         block(24.41*s,-75,41.96,.36)
-    block(0,-150.8,91,.42)
+    # A three-metre opening leads into the ridge footpath.
+    for side in (-1,1):
+        block(23.5*side,-150.8,44,.42)
     box(0,-111,-.054,7.38,72,.119,'gravel')
     for s in (-1,1):
         box(s*3.61,-111,.003,.24,72,.033,'shade')
@@ -181,7 +183,7 @@ def countryside():
                 for j in range(3):
                     g.bed(s*x,y+j*1.71,0,6.88,1.45)
     for j in range(14):
-        g.tree(-39+5.82*j,-148,0,rng.uniform(.83,1.48),rng.choice((0,1,1,2,3)))
+        g.tree(2.65 if j==7 else -39+5.82*j,-148,0,rng.uniform(.83,1.48),rng.choice((0,1,1,2,3)))
 
 def lake():
     group('Lac des Aigles')
@@ -222,5 +224,9 @@ def build():
     lake()
     shelters.extend(atelier.roofs)
     import stairs, windows
+    import belfry, vigil
+    # Append new panes after the old streets to retain their network indices.
+    belfry.extra_windows()
+    vigil.extra_windows()
     return county.scale(dict(doors=doors,windows=windows.finish(),stairs=stairs.flights,
                              blocks=blocks,lights=lights,shelters=shelters))

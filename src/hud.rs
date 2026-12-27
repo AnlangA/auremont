@@ -190,7 +190,7 @@ pub struct HelpState {
 // Scales as one panel so the keycaps and labels align on smaller displays.
 fn guide(commands: &mut Commands, font: &Handle<Font>, cn: bool, size: Vec2) {
     const W: f32 = 486.;
-    const H: f32 = 790.;
+    const H: f32 = 856.;
     let k = ((size.x - 24.) / W)
         .min((size.y - 30.) / H)
         .clamp(0.32, 1.12);
@@ -258,14 +258,24 @@ fn guide(commands: &mut Commands, font: &Handle<Font>, cn: bool, size: Vec2) {
             "M   1–0",
         ),
         (
+            "鸟瞰或地图上选点到达",
+            "Travel from orbit or atlas",
+            "Shift + Click",
+        ),
+        (
             "保存高清截图   /   隐藏界面   /   重置",
             "Screenshot   /   Hide HUD   /   Reset",
             "K   H   R",
         ),
         ("天色、天气与声音", "SKY, WEATHER & SOUND", ""),
         (
-            "切换昼夜时段   /   昼夜自动流转",
-            "Cycle time of day   /   Day-night flow",
+            "日出 / 日落 / 晚霞 / 午夜",
+            "Sunrise / Sunset / Glow / Midnight",
+            "F5 – F8",
+        ),
+        (
+            "切换时段   /   暂停或继续时间",
+            "Next phase   /   Pause or resume time",
             "O   P",
         ),
         (
@@ -406,12 +416,46 @@ fn compass_label(view: &View, cn: bool) -> String {
     s
 }
 
+fn citadel_room(pos: Vec2, height: f32) -> [&'static str; 2] {
+    if pos.x.abs() > 15.4 {
+        return if pos.x < 0. {
+            ["高地要塞 · 西钟楼", "Citadel · West Belfry"]
+        } else {
+            ["高地要塞 · 东钟楼", "Citadel · East Belfry"]
+        };
+    }
+    // Split each flight at mid-height, so the label changes on the way up.
+    match height {
+        h if h >= 51.5 => ["要塞 11 层 · 观景台", "Citadel 11 · Lookout"],
+        h if h >= 46. => ["要塞 10 层 · 灯塔上廊", "Citadel 10 · Upper Lantern"],
+        h if h >= 40.5 => ["要塞 9 层 · 灯塔下廊", "Citadel 9 · Lower Lantern"],
+        h if h >= 35.2 => ["要塞 8 层 · 观星阁", "Citadel 8 · Observatory"],
+        h if h >= 30. => ["要塞 7 层 · 藏书室", "Citadel 7 · Archive"],
+        h if h >= 24.8 => ["要塞 6 层 · 军议厅", "Citadel 6 · War Council"],
+        h if h >= 19.5 => ["要塞 5 层 · 军械厅", "Citadel 5 · Armoury"],
+        h if h >= 14.2 => ["要塞 4 层 · 高窗廊", "Citadel 4 · Clerestory"],
+        h if h >= 8.6 => ["要塞 3 层 · 拱廊", "Citadel 3 · Arcade"],
+        h if h >= 2.8 => ["要塞 2 层 · 唱诗席", "Citadel 2 · Choir Loft"],
+        _ => ["要塞 1 层 · 星穹大厅", "Citadel 1 · Star Hall"],
+    }
+}
+
 fn district(view: &View, cn: bool) -> &'static str {
     let pos = view.pos / PLAN;
     let name = if view.aerial {
         ["奥雷蒙特", "AUREMONT"]
-    } else if view.motion.action == crate::motion::Action::Swim {
+    } else if view.motion.action == crate::motion::Action::Swim || view.boats.active.is_some() {
         ["鹰湖", "Lake of Eagles"]
+    } else if crate::motion::wilderness(view.pos) {
+        if pos.length_squared() > 700. * 700. {
+            ["雪岭与山麓", "Alpine Range"]
+        } else {
+            ["南岭林道", "Abbey Ridge"]
+        }
+    } else if (pos.x.abs() < 15.44 && (113.0..161.3).contains(&pos.y))
+        || ((15.44..28.94).contains(&pos.x.abs()) && (113.1..127.5).contains(&pos.y))
+    {
+        citadel_room(pos, view.motion.feet - 25.)
     } else if pos.y > 331. {
         ["北部山林", "North Woods"]
     } else if pos.y < -410. {
@@ -477,6 +521,13 @@ fn action_hint(
         )
         .into();
     }
+    if view.travel_failed > 0. {
+        return tr(
+            "这里没有安全落点，请选择附近的平地或水面",
+            "Choose a clear patch of land or water",
+        )
+        .into();
+    }
     if view.aerial {
         return String::new();
     }
@@ -512,6 +563,17 @@ fn action_hint(
         return message[usize::from(!cn)].into();
     }
     if let Some(index) = view.window_target {
+        if windows.is_passage(index) {
+            return if windows.is_open(index) {
+                tr("[ E ]   关闭阳台落地窗", "[ E ]   Close balcony window")
+            } else {
+                tr(
+                    "[ E ]   打开落地窗通往阳台",
+                    "[ E ]   Open window to balcony",
+                )
+            }
+            .into();
+        }
         return if windows.is_open(index) {
             tr("[ E ]   关窗", "[ E ]   Close window")
         } else {
@@ -859,7 +921,7 @@ pub fn refresh(
     if !atlas.open && keys.any_just_pressed([KeyN, BracketLeft, BracketRight, KeyL]) {
         state.audio_toast = 1.8;
     }
-    if !atlas.open && keys.any_just_pressed([KeyO, KeyP]) {
+    if !atlas.open && keys.any_just_pressed([KeyO, KeyP, F5, F6, F7, F8]) {
         state.time_toast = 2.0;
     }
     for (kind, mut text, parent) in &mut texts {
@@ -937,17 +999,20 @@ pub fn refresh(
                 )
             }
             Panel::Compass => compass_label(view, cn),
+            Panel::Help if view.aerial && size.x < 780. => {
+                tr("Shift + 单击到达    Enter 步行    M 地图", "Shift + Click Travel    Enter Walk    M Map").into()
+            }
             Panel::Help if size.x < 780. => {
                 tr("M 地图    O 时段    F1 操作指南", "M Map    O Time    F1 Controls").into()
             }
             Panel::Help if view.aerial && !hud.network.as_deref().is_some_and(|net| net.is_active_or_connecting()) => tr(
-                "拖动旋转   滚轮缩放     Enter 步行     E 开关全城窗户     M 地图     F1 指南",
-                "Drag orbit   Scroll zoom    Enter Walk    E All windows    M Map    F1 Controls",
+                "拖动旋转   滚轮缩放    Shift + 单击到达    Enter 步行    E 开关全城窗户    M 地图    F1 指南",
+                "Drag orbit   Scroll zoom   Shift + Click Travel   Enter Walk   E All windows   M Map   F1 Help",
             )
             .into(),
             Panel::Help if view.aerial => tr(
-                "拖动旋转   滚轮缩放     |     Enter 步行     M 地图     O 昼夜     F 天气     F1 指南",
-                "Drag orbit   Scroll zoom    Enter Walk    M Map    O Time    F Weather    F1 Controls",
+                "拖动旋转   滚轮缩放    Shift + 单击到达    Enter 步行    M 地图    O 昼夜    F1 指南",
+                "Drag orbit   Scroll zoom   Shift + Click Travel   Enter Walk   M Map   O Time   F1 Help",
             )
             .into(),
             Panel::Help => {
@@ -964,9 +1029,9 @@ pub fn refresh(
             }
             Panel::Action if state.time_toast > 0. => {
                 let flow = if daylight.cycle {
-                    tr("昼夜流转已开启", "Day-night flow on")
+                    tr("时间流逝中", "Time running")
                 } else {
-                    tr("时段已锁定", "Time fixed")
+                    tr("时间已暂停", "Time paused")
                 };
                 format!(
                     "{}  {}   ·   {}",

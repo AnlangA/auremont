@@ -16,9 +16,11 @@ pub struct WindowLeaf {
     w: f32,
     h: f32,
     a: f32,
+    #[serde(default)]
+    passage: bool,
     #[serde(skip)]
     entity: Option<Entity>,
-    #[serde(skip)]
+    #[serde(default)]
     open: bool,
     #[serde(skip)]
     phase: f32,
@@ -40,7 +42,11 @@ fn cell(pos: Vec2) -> IVec2 {
 impl Windows {
     pub fn new(panes: Vec<WindowLeaf>) -> Self {
         let mut nearby = HashMap::<IVec2, Vec<usize>>::new();
+        let mut moving = HashSet::new();
         for (i, pane) in panes.iter().enumerate() {
+            if pane.open {
+                moving.insert(i);
+            }
             let center = Vec2::new(pane.x, pane.y);
             let radius = Vec2::splat(REACH + pane.w * 0.5);
             let lo = cell(center - radius);
@@ -54,7 +60,7 @@ impl Windows {
         Self {
             panes,
             nearby,
-            ..default()
+            moving,
         }
     }
 
@@ -79,6 +85,23 @@ impl Windows {
 
     pub fn is_open(&self, index: usize) -> bool {
         self.panes[index].open
+    }
+
+    pub(crate) fn is_moving(&self) -> bool {
+        !self.moving.is_empty()
+    }
+
+    pub fn is_passage(&self, index: usize) -> bool {
+        self.panes[index].passage
+    }
+
+    pub(crate) fn threshold(&self, index: usize) -> (Vec2, Vec2, f32) {
+        let pane = &self.panes[index];
+        (
+            Vec2::new(pane.x, pane.y),
+            Vec2::from_angle(pane.a).perp(),
+            pane.z,
+        )
     }
 
     pub fn set_open(&mut self, index: usize, open: bool) {

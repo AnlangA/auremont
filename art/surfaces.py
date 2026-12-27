@@ -10,6 +10,10 @@ PBR={
     'rock':('medieval_blocks_03',3.15,(.72,.75,.8)),
     'basalt':('castle_brick_01',3.4,(.65,.72,.75)),
     'cliff':('marble_rock_01',5.2,(.52,.57,.62)),
+    # The outer ridges can now be explored at walking distance. Reuse the
+    # existing rock and fine mineral scans at a larger, terrain-scale repeat.
+    'scree':('marble_rock_01',14.,(.51,.61,.74)),
+    'snowfield':('white_plaster_rough_02',8.5,(.92,.97,1.)),
     'ashlar':('large_sandstone_blocks_01',3.6,(.86,.92,1.)),
     'oldbrick':('castle_brick_07',3.,(1.,1.,1.)),
     'chapelstone':('medieval_wall_01',3.5,(.91,.92,.91)),

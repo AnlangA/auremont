@@ -283,11 +283,12 @@ fn two_real_network_clients_sync_spawn_pose_doors_interaction_ping_and_disconnec
     );
 
     // The remote hull and its passenger must agree even across a teleport to the water.
+    let boat_id = auremont_proto::BOAT_COUNT - 1;
     let boat_pos = Vec2::new(77., -47.);
     {
         let mut rower = knight_app.world_mut().resource_mut::<View>();
         rower.mounted = false;
-        rower.boats.active = Some(0);
+        rower.boats.active = Some(boat_id);
         rower.pos = boat_pos;
         rower.motion = Motion::at(boat_pos, 1.35);
         rower.motion.feet = -4.5;
@@ -300,13 +301,13 @@ fn two_real_network_clients_sync_spawn_pose_doors_interaction_ping_and_disconnec
         Duration::from_secs(3),
         "remote skiff and rower share pose and phase",
         |_, p| {
-            let skiff = p.world().resource::<View>().boats.skiffs[0];
+            let skiff = p.world().resource::<View>().boats.skiffs[boat_id];
             let rower = p
                 .world()
                 .resource::<InteractionState>()
                 .actor(CharacterRole::Knight);
             skiff.remote
-                && rower.boat == Some(0)
+                && rower.boat == Some(boat_id)
                 && skiff.pos == boat_pos
                 && skiff.pos == rower.pos
                 && skiff.facing == rower.facing
@@ -354,7 +355,7 @@ fn two_real_network_clients_sync_spawn_pose_doors_interaction_ping_and_disconnec
             let pi = p.world().resource::<InteractionState>();
             let remote_p = ki.actor(CharacterRole::Princess);
             let remote_k = pi.actor(CharacterRole::Knight);
-            let parked = p.world().resource::<View>().boats.skiffs[0];
+            let parked = p.world().resource::<View>().boats.skiffs[boat_id];
             !parked.remote
                 && parked.pos == boat_pos
                 && remote_k.boat.is_none()

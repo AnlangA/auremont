@@ -392,6 +392,8 @@ struct Window {
     x: f32,
     y: f32,
     w: f32,
+    #[serde(default)]
+    open: bool,
 }
 
 struct RoomState {
@@ -411,6 +413,12 @@ impl RoomState {
     fn new(config: ServerConfig) -> Self {
         let town: TownLayout = serde_json::from_str(include_str!("../../../assets/town.json"))
             .expect("invalid bundled town.json");
+        let mut open_windows = WindowMask::default();
+        for (index, window) in town.windows.iter().enumerate() {
+            if window.open {
+                open_windows.toggle(index as u16);
+            }
+        }
         Self {
             config,
             next_client_id: 1,
@@ -419,7 +427,7 @@ impl RoomState {
             clients: BTreeMap::new(),
             open_doors: BTreeSet::new(),
             windows: town.windows,
-            open_windows: WindowMask::default(),
+            open_windows,
             parked_boats: BTreeMap::new(),
             interaction: InteractionState::Idle,
         }
@@ -1181,11 +1189,13 @@ mod tests {
                 x: 0.,
                 y: -60.,
                 w: 2.,
+                open: false,
             },
             Window {
                 x: 10.,
                 y: -60.,
                 w: 2.,
+                open: false,
             },
         ];
         let mut receivers = Vec::new();

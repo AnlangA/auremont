@@ -37,6 +37,9 @@ struct Lake {
     /// RGB = specular highlight tint, W = twilight factor [0, 1].
     #[uniform(3)]
     glint_tint: Vec4,
+    /// XYZ = sun direction through dusk, W = midnight dark adaptation.
+    #[uniform(4)]
+    solar: Vec4,
 }
 
 impl Material for Lake {
@@ -53,15 +56,20 @@ fn weather(sky: &Sky, wave_time: f32) -> Vec4 {
     Vec4::new(sky.clouds, sky.storm, sky.snow, wave_time)
 }
 
-fn celestial_uniforms(daylight: &Daylight) -> (Vec4, Vec4) {
+fn celestial_uniforms(daylight: &Daylight) -> (Vec4, Vec4, Vec4) {
     let night = daylight.night();
     let twilight = daylight.twilight();
+    let dawn = daylight.dawn();
     let dir = daylight.light_dir();
     let day_tint = Vec3::new(1.0, 0.83, 0.55);
-    let dusk_tint = Vec3::new(1.45, 0.64, 0.28);
-    let night_tint = Vec3::new(0.44, 0.56, 0.82);
-    let tint = day_tint.lerp(dusk_tint, twilight).lerp(night_tint, night);
-    (dir.extend(night), tint.extend(twilight))
+    let low_sun = Vec3::new(1.46, 0.57, 0.18).lerp(Vec3::new(1.52, 1.12, 0.64), dawn);
+    let night_tint = Vec3::new(0.46, 0.60, 0.87) * (1.0 - 0.69 * daylight.midnight());
+    let tint = day_tint.lerp(low_sun, twilight).lerp(night_tint, night);
+    (
+        dir.extend(night),
+        tint.extend(twilight),
+        daylight.sun_dir().extend(daylight.midnight()),
+    )
 }
 
 fn bind_lake(
@@ -72,7 +80,7 @@ fn bind_lake(
     sky: Res<Sky>,
     daylight: Res<Daylight>,
 ) {
-    let (celestial, glint_tint) = celestial_uniforms(&daylight);
+    let (celestial, glint_tint, solar) = celestial_uniforms(&daylight);
     for (entity, label, parent) in &surfaces {
         if label.0 == "water"
             && names
@@ -89,6 +97,7 @@ fn bind_lake(
                         strike: Vec4::ZERO,
                         celestial,
                         glint_tint,
+                        solar,
                     })),
                 ));
             info!("Connected Lac des Aigles to the sky and reflection pass");
@@ -112,13 +121,14 @@ fn animate_lake(
     let strike = storm
         .origin
         .extend(if storm.enabled { storm.flash } else { 0.0 });
-    let (celestial, glint_tint) = celestial_uniforms(&daylight);
+    let (celestial, glint_tint, solar) = celestial_uniforms(&daylight);
     for handle in &handles {
         if let Some(m) = materials.get_mut(handle.id()) {
             m.weather = next;
             m.strike = strike;
             m.celestial = celestial;
             m.glint_tint = glint_tint;
+            m.solar = solar;
         }
     }
 }

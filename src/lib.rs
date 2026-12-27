@@ -6,6 +6,7 @@ pub mod boat;
 pub mod casement;
 pub mod character;
 pub mod chase;
+mod citadel_check;
 pub mod gallery;
 pub mod hoof;
 pub mod horse;
@@ -27,9 +28,11 @@ pub mod splash;
 pub mod surface;
 pub mod textures;
 pub mod trail;
+pub mod travel;
 pub mod walk;
 pub mod water;
 pub mod weather;
+pub mod window_light;
 
 pub use auremont_proto::{CharacterRole, InteractionEndReason, InteractionKind, NetAction};
 
@@ -69,7 +72,7 @@ pub const STOPS: &[Stop] = &[
     ("王宫", "Royal Palace", 0., 16.5, 0., 0.14),
     ("湖畔村", "Abbey Vale", 0., -112., -1.12, 0.11),
     ("圣奥蕾莉亚礼拜堂", "Chapel", -15., -118., -FRAC_PI_2, 0.135),
-    ("高地要塞", "High Citadel", 0., 61., 0., 0.44),
+    ("高地要塞", "High Citadel", 0., 110.2, 0., 0.18),
     ("东港", "East Harbour", 106., -5., FRAC_PI_2, 0.09),
     ("星辰学院", "Academy", -158., 9., 0., 0.23),
     ("艺术区", "Arts Quarter", -130., 124., -1.11, 0.08),
@@ -122,7 +125,7 @@ impl Layout {
     fn covered_by(shelters: &[[f32; 5]], p: Vec2, height: f32) -> bool {
         shelters.iter().any(|&[x, y, w, d, a]| {
             let top = if (108.0 * PLAN..170. * PLAN).contains(&y) && x.abs() < 57. * PLAN {
-                54.
+                87.
             } else if w > 10. {
                 23.
             } else {
@@ -152,6 +155,7 @@ pub struct Hinge {
 
 #[derive(Resource)]
 pub struct View {
+    pub travel_failed: f32,
     pub boats: boat::Fleet,
     pub window_target: Option<usize>,
     pub mounted: bool,
@@ -182,6 +186,7 @@ impl Default for View {
     fn default() -> Self {
         Self {
             aerial: true,
+            travel_failed: 0.,
             boats: default(),
             window_target: None,
             mounted: false,
@@ -221,15 +226,20 @@ impl View {
     }
     pub fn jump(&mut self, id: usize) {
         let (_, _, x, y, heading, tilt) = STOPS[id];
+        let pos = Vec2::new(x, y) * PLAN;
+        self.arrive(pos, motion::Motion::at(pos, heading), tilt);
+    }
+    fn arrive(&mut self, pos: Vec2, motion: motion::Motion, tilt: f32) {
+        self.travel_failed = 0.;
         self.boats.leave();
         self.window_target = None;
         self.aerial = false;
         self.mounted = false;
         self.auto_walk = false;
         self.horse_hint = 0.;
-        self.pos = Vec2::new(x, y) * PLAN;
-        self.heading = heading;
-        self.motion = motion::Motion::at(self.pos, heading);
+        self.pos = pos;
+        self.heading = motion.facing;
+        self.motion = motion;
         self.tilt = tilt;
         self.blocked = 0.;
     }
@@ -297,7 +307,7 @@ pub fn run() {
     })
     .init_resource::<Climate>()
     .insert_resource(initial_view)
-    .insert_resource(DirectionalLightShadowMap { size: 2048 })
+    .insert_resource(DirectionalLightShadowMap { size: 3072 })
     .insert_resource(ClearColor(Color::srgb(0.18, 0.29, 0.35)))
     .add_plugins(
         DefaultPlugins
@@ -353,8 +363,15 @@ pub fn run() {
         interaction::InteractionPlugin,
         network::NetworkPlugin,
     ))
-    .add_plugins((character::MountPlugin, boat::BoatPlugin))
-    .add_systems(Update, (textures::filter_maps, mill_sails))
+    .add_plugins((
+        character::MountPlugin,
+        boat::BoatPlugin,
+        window_light::WindowLightPlugin,
+    ))
+    .add_systems(
+        Update,
+        (textures::filter_maps, light::filter_sky, mill_sails),
+    )
     .add_systems(PostUpdate, configure_scene_visibility)
     .add_systems(Startup, (setup, weather::setup, hud::setup))
     .add_systems(
@@ -384,6 +401,10 @@ pub fn run() {
             .add_systems(Last, reel::capture);
     }
     if film || gallery || char_gallery {
+        let mut daylight = sky::Daylight::default();
+        daylight.set_preset(sky::DAY, true);
+        daylight.cycle = false;
+        app.insert_resource(daylight);
         app.insert_resource(audio::Mix {
             muted: true,
             volume: 0.55,
@@ -407,9 +428,10 @@ pub fn setup(
     mut images: ResMut<Assets<Image>>,
 ) {
     let mut film = bevy::render::view::ColorGrading::default();
-    film.global.post_saturation = 0.86;
-    film.shadows.contrast = 1.045;
-    film.midtones.contrast = 1.06;
+    film.global.post_saturation = 0.99;
+    film.shadows.contrast = 1.02;
+    film.midtones.contrast = 1.07;
+    film.highlights.saturation = 0.96;
     commands.spawn((
         film,
         Camera3d::default(),
@@ -420,16 +442,23 @@ pub fn setup(
         Exposure { ev100: 12. },
         light::probe(&mut images),
         bevy::core_pipeline::bloom::Bloom {
-            intensity: 0.047,
+            intensity: 0.048,
+            low_frequency_boost: 0.34,
             ..bevy::core_pipeline::bloom::Bloom::NATURAL
         },
         Tonemapping::TonyMcMapface,
         Msaa::Off,
         bevy::pbr::ScreenSpaceAmbientOcclusion {
-            quality_level: bevy::pbr::ScreenSpaceAmbientOcclusionQualityLevel::Medium,
-            constant_object_thickness: 0.44,
+            quality_level: bevy::pbr::ScreenSpaceAmbientOcclusionQualityLevel::High,
+            constant_object_thickness: 0.38,
         },
-        bevy::core_pipeline::fxaa::Fxaa::default(),
+        bevy::core_pipeline::smaa::Smaa {
+            preset: bevy::core_pipeline::smaa::SmaaPreset::Ultra,
+        },
+        bevy::core_pipeline::contrast_adaptive_sharpening::ContrastAdaptiveSharpening {
+            sharpening_strength: 0.19,
+            ..default()
+        },
         Projection::Perspective(PerspectiveProjection {
             near: 0.045,
             far: 3800.,
@@ -442,31 +471,31 @@ pub fn setup(
         DirectionalLight {
             illuminance: 26000.,
             shadows_enabled: true,
-            shadow_depth_bias: 0.018,
-            shadow_normal_bias: 1.18,
+            shadow_depth_bias: 0.013,
+            shadow_normal_bias: 1.05,
             ..default()
         },
         Transform::from_xyz(-81., 46., 61.).looking_at(Vec3::ZERO, Vec3::Y),
         CascadeShadowConfigBuilder {
             num_cascades: 4,
             minimum_distance: 0.1,
-            first_cascade_far_bound: 14.,
-            maximum_distance: 320.,
-            overlap_proportion: 0.2,
+            first_cascade_far_bound: 17.,
+            maximum_distance: 430.,
+            overlap_proportion: 0.23,
         }
         .build(),
     ));
     // Locally warm pools of light beneath the vaulted ceilings (distance-culled by camera).
     for &[x, y, z, power] in &layout.lights {
         let range = if power > 600. { 16. } else { 6.5 };
-        let intensity = power * 1830.;
+        let intensity = power * 1210.;
         commands.spawn((
             InteriorLight { intensity },
             PointLight {
-                color: Color::srgb(1., 0.749, 0.48),
+                color: Color::srgb(1., 0.775, 0.56),
                 intensity,
                 range,
-                radius: 0.36,
+                radius: 0.25,
                 ..default()
             },
             Transform::from_xyz(x, z, -y),
@@ -657,10 +686,12 @@ pub fn controls(
     mut daylight: ResMut<sky::Daylight>,
     mut window: Single<&mut Window>,
     atlas: Res<atlas::Atlas>,
+    camera: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
     mut ctx: ControlContext,
     mut shot_id: Local<u32>,
 ) {
     use KeyCode::*;
+    view.travel_failed = (view.travel_failed - time.delta_secs()).max(0.);
     if ctx.gallery.is_some()
         || ctx.char_gallery.is_some()
         || ctx.filming.is_some()
@@ -693,6 +724,8 @@ pub fn controls(
         v.aerial = !v.aerial;
         if v.aerial {
             v.auto_walk = false;
+            v.target = motion::point(v.pos, (v.motion.feet + 8.).max(6.));
+            v.pitch = v.pitch.max(0.42);
         }
     }
     if keys.just_pressed(KeyG) && v.aerial {
@@ -762,6 +795,25 @@ pub fn controls(
         0.003
     };
     if v.aerial {
+        if fast && buttons.just_pressed(MouseButton::Left) {
+            let (cam, transform) = *camera;
+            if let Some(ray) = window
+                .cursor_position()
+                .and_then(|cursor| cam.viewport_to_world(transform, cursor).ok())
+            {
+                let world = motion::World {
+                    town: &town,
+                    surface: &ctx.surfaces,
+                    lake: &ctx.lake,
+                };
+                if travel::from_ray(v, &world, ray) {
+                    if let Some(interaction) = ctx.interaction.as_deref_mut() {
+                        interaction.cancel_local(InteractionEndReason::Cancelled);
+                    }
+                }
+            }
+            return;
+        }
         if keys.just_pressed(KeyE) && !online_or_connecting {
             ctx.windows.toggle_all();
         }
@@ -773,7 +825,16 @@ pub fn controls(
         v.target += (right * dx + front * dy) * dt * if fast { 107. } else { 32. };
         v.target = v
             .target
-            .clamp(Vec3::new(-600., 6., -578.), Vec3::new(600., 85., 718.));
+            .clamp(Vec3::new(-1727., 6., -1727.), Vec3::new(1727., 280., 1727.));
+        if motion::wilderness(Vec2::new(v.target.x, -v.target.z)) {
+            let height = ctx
+                .surfaces
+                .cast(v.target.with_y(320.), Vec3::NEG_Y, 325.)
+                .map_or(6., |hit| (hit.point.y + 8.).max(6.));
+            v.target.y += (height - v.target.y) * (1. - (-dt * 7.).exp());
+        } else if v.target.y > 85. {
+            v.target.y = 85.;
+        }
     } else {
         if keys.just_pressed(KeyX) && v.boats.active.is_none() {
             v.auto_walk = !v.auto_walk;

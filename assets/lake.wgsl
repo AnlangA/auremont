@@ -12,6 +12,7 @@
 @group(2) @binding(1) var<uniform> strike: vec4<f32>;
 @group(2) @binding(2) var<uniform> celestial: vec4<f32>;
 @group(2) @binding(3) var<uniform> glint_tint: vec4<f32>;
+@group(2) @binding(4) var<uniform> solar: vec4<f32>;
 
 fn pool_hash(p: vec2<f32>) -> f32 {
     var v = fract(p.xyx * vec3(0.1031, 0.11369, 0.13787));
@@ -116,117 +117,139 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
     let clock = weather.w;
     let night = celestial.w;
     let twilight = glint_tint.w;
+    let sun = solar.xyz;
+    let dawn = smoothstep(-0.25, 0.25, sun.x);
+    let midnight = solar.w;
     let wind = vec2(-0.62, 0.3) * clock;
     let scale = length(fwidth(q));
 
-    let band = swell(q * vec2(0.31, 0.73) + wind);
-    let cross_band = swell(q.yx * vec2(1.46, 0.63) + wind.yx * 1.75 + band.x * 0.56);
-    let ripple = swell(q * vec2(2.0, 4.15) + wind * 2.2 + cross_band.x * 0.57);
-    let chop = swell(q * vec2(6.3, 10.7) + wind * 3.0 + ripple.x * 0.4);
-    var slope = 0.042 * band.yz * vec2(0.59, 1.0)
-        + 0.032 * cross_band.zy * vec2(0.67, 1.0)
-        + 0.032 * ripple.yz * (1.0 - smoothstep(0.12, 0.88, scale))
-        + (0.024 + rain * 0.045) * chop.yz * (1.0 - smoothstep(0.05, 0.27, scale));
-    slope *= (1.0 + 0.65 * rain);
+    // Rotate the opposing fronts so individual wavelengths have no shared grid.
+    // The slopes are filtered before shading to avoid sparkling at grazing angles.
+    let turn = mat2x2<f32>(vec2(0.8, 0.6), vec2(-0.6, 0.8));
+    let band = swell(q * vec2(0.28, 0.69) + wind);
+    let cross_band = swell(turn * q * vec2(0.72, 1.53) - wind.yx * 1.48 + band.x * 0.46);
+    let ripple = swell(q * vec2(2.2, 4.45) + wind * 2.08 + cross_band.x * 0.62);
+    let chop = swell(turn * q * vec2(6.3, 11.3) + wind * 3.0 + ripple.x * 0.45);
+    let swell_slope = 0.047 * band.yz * vec2(0.55, 1.0)
+        + 0.032 * (transpose(turn) * (cross_band.yz * vec2(0.62, 1.0)));
+    var slope = swell_slope * (1.0 - smoothstep(0.48, 2.15, scale))
+        + 0.029 * ripple.yz * (1.0 - smoothstep(0.07, 0.53, scale))
+        + (0.016 + rain * 0.044) * (transpose(turn) * chop.yz) * (1.0 - smoothstep(0.026, 0.17, scale));
+    slope *= 1.0 + 0.65 * rain;
 
-    // Capillary waves and seabed caustics within visual detail range.
     let dist_eye = distance(p, eye);
-    let near = (1.0 - smoothstep(6.0, 28.0, dist_eye))
-        * (1.0 - smoothstep(0.007, 0.065, scale));
-    var caustic = 0.0;
+    let near = (1.0 - smoothstep(7.0, 32.0, dist_eye))
+        * (1.0 - smoothstep(0.01, 0.07, scale));
     if near > 0.001 {
-        let axes = mat2x2<f32>(vec2(0.80, 0.60), vec2(-0.60, 0.80));
-        let cap = swell((axes * q) * vec2(11.0, 21.0) + wind * 5.2 + chop.x);
-        slope += near * 0.013 * (transpose(axes) * cap.yz);
+        let cap = swell(q.yx * vec2(12.0, 23.0) + wind * 5.2 + chop.x);
+        slope += near * 0.014 * cap.zy;
         if rain > 0.001 {
             let impact = rain_ring(q * 1.8, globals.time)
-                + transpose(axes) * rain_ring(axes * q * 2.24, globals.time + 5.2);
+                + transpose(turn) * rain_ring(turn * q * 2.24, globals.time + 5.2);
             slope += near * rain * impact * 0.17;
         }
-        let through = refract(-to_eye, normalize(vec3(slope.x, 1.0, slope.y)), 0.7519);
-        let at_bed = q - 1.3 * through.xz / min(through.y, -0.1);
-        let u = swell(at_bed * 1.65 + wind * 0.61 + band.x);
-        let v = swell((axes * at_bed) * 2.13 - wind * 0.84 + u.x * 0.53);
-        let crest = abs(vec2(u.x, v.x) - vec2(0.45, 0.53));
-        let lace = 1.0 - smoothstep(vec2(0.0), vec2(0.087), crest);
-        caustic = near * (0.41 * (lace.x + lace.y) + lace.x * lace.y);
     }
 
     let normal = normalize(vec3(slope.x, 1.0, slope.y));
     let reflected = reflect(-to_eye, normal);
-    let sun = normalize(celestial.xyz);
     let facing = saturate(dot(to_eye, normal));
-    let glancing = pow(1.0 - facing, 4.0);
-    let glint = max(dot(reflected, sun), 0.0);
+    let sunward = saturate(dot(reflected, sun));
     let depth = (view.view_from_world * vec4(p, 1.0)).z;
     let shade = fetch_directional_shadow(0u, vec4(p, 1.0), vec3(0.0, 1.0, 0.0), depth);
+    let day = 1.0 - night;
+    let clear_sun = smoothstep(-0.018, 0.18, sun.y) * (1.0 - overcast) * shade;
+    let light = (0.42 + 0.58 * shade) * (1.0 - 0.55 * rain - 0.19 * overcast);
 
-    let striation = swell(q * 0.033).x;
-    var bed = mix(vec3(0.012, 0.104, 0.135), vec3(0.019, 0.272, 0.265), striation);
-
-    // Depth-based translucent alpine shallows & gentle shoreline foam lace.
-    var shore_foam = 0.0;
-    var shallow_tint = vec3(0.0);
+    // Blue-green scattering from suspended minerals beneath the surface.
+    let basin = swell(q * 0.023).x;
+    var body = mix(vec3(0.009, 0.084, 0.139), vec3(0.014, 0.217, 0.222), basin);
+    body *= mix(vec3(1.0), mix(vec3(1.29, 0.55, 0.68), vec3(0.85, 0.85, 1.07), dawn), twilight);
+    body *= light * mix(mix(0.14, 0.053, midnight), 1.0, day);
+    var foam = 0.0;
 #ifdef DEPTH_PREPASS
+    // Refract toward submerged masonry, shallows and hulls. The second depth
+    // test rejects displaced taps landing on geometry in front of the water.
     let scene_ndc = prepass_depth(mesh.position, 0u);
     let water_ndc = mesh.position.z;
     if dist_eye < 140.0 && scene_ndc > 0.0 && scene_ndc < water_ndc {
-        let view_dist = max(-depth, 0.1);
-        let water_column = view_dist * (water_ndc / scene_ndc - 1.0);
-        let shallow = exp(-water_column * 0.72) * (1.0 - smoothstep(28.0, 140.0, dist_eye));
-        shallow_tint = vec3(0.025, 0.17, 0.15) * shallow * (0.45 + 0.55 * shade);
-        let edge_wave = swell(q * 2.4 + wind * 1.15).x;
-        let foam_band = (1.0 - smoothstep(0.02, 0.34 + 0.14 * edge_wave, water_column))
-            * smoothstep(0.28, 0.72, edge_wave + 0.28 * ripple.x);
-        shore_foam = foam_band * (1.0 - smoothstep(18.0, 110.0, dist_eye));
+        let column = max(-depth, 0.1) * (water_ndc / scene_ndc - 1.0);
+        let edge_vis = 1.0 - smoothstep(50.0, 140.0, dist_eye);
+        if column < 8.0 {
+            let through = refract(-to_eye, normal, 0.75188);
+            let sample_point = p + through * min(1.3, column * 0.65);
+            let clip = view.clip_from_world * vec4(sample_point, 1.0);
+            let uv = clip.xy / max(clip.w, 0.001) * vec2(0.5, -0.5) + 0.5;
+            let pos = view.viewport.xy + clamp(uv * view.viewport.zw, vec2(0.5), view.viewport.zw - 0.5);
+            let refracted_z = prepass_depth(vec4(pos, 0.0, 1.0), 0u);
+            let valid = refracted_z > 0.0 && refracted_z < water_ndc
+                && abs(refracted_z - scene_ndc) < max(0.001 * water_ndc, 0.65 * (water_ndc - scene_ndc))
+                && all(uv > vec2(0.0)) && all(uv < vec2(1.0));
+            let sample_uv = select((mesh.position.xy - view.viewport.xy) / view.viewport.zw, uv, valid);
+            let below = textureSampleLevel(view_transmission_texture, view_transmission_sampler, sample_uv, 0.0).rgb;
+            let transmittance = exp(-column * vec3(1.28, 0.60, 0.48)) * edge_vis;
+            let caustic = exp(-38.0 * abs(ripple.x + 0.46 * chop.x - 0.66));
+            body = mix(body, min(below, vec3(3.0)), transmittance * 0.83);
+            body += vec3(0.015, 0.12, 0.096) * clear_sun * transmittance.g * (0.75 + near * caustic);
+            let lapping = saturate(0.54 * ripple.x + 0.58 * chop.x + 0.23 * band.x);
+            foam = 0.48 * smoothstep(0.47, 0.91, lapping) * edge_vis
+                * exp(-column * (9.0 - 4.0 * rain));
+        }
     }
 #endif
 
-    bed += shallow_tint;
-    let day_light = mix(1.0, 0.22, night);
-    let body = vec3(0.98, 0.9, 0.96) * bed * (0.42 + 0.58 * shade)
-        * (1.0 - 0.68 * rain) * (1.0 - 0.2 * overcast) * day_light;
-
-    var clear = mix(vec3(0.75, 1.41, 1.68), vec3(0.062, 0.36, 0.72), saturate(reflected.y * 1.45));
-    let dusk_mirror = mix(vec3(1.25, 0.64, 0.42), vec3(0.14, 0.16, 0.32), saturate(reflected.y * 1.6));
-    clear = mix(clear, dusk_mirror, twilight * 0.82);
-    let night_mirror = mix(vec3(0.045, 0.08, 0.15), vec3(0.012, 0.025, 0.06), saturate(reflected.y * 1.5));
-    clear = mix(clear, night_mirror, night);
-
-    let cloudy = mix(vec3(0.92, 1.12, 1.29), vec3(0.13, 0.20, 0.32), rain) * mix(1.0, 0.16, night);
-    var mirror = mix(clear, cloudy, overcast);
-    let mountain = smoothstep(0.055, 0.27, reflected.y + swell(reflected.xz * 11.0).x * 0.092);
-    mirror *= mix(vec3(0.26, 0.38, 0.41), vec3(1.0), mountain);
+    // The environment fills in beyond the edge of screen-space reflections.
+    // Preserve residual light on the western horizon after the sun has set.
+    let high = smoothstep(0.0, 0.62, reflected.y);
+    let daylight = mix(vec3(1.32, 2.02, 2.50), vec3(0.17, 0.43, 0.88), sqrt(high));
+    let ember = mix(vec3(1.82, 0.36, 0.12), vec3(3.2, 0.89, 0.23), smoothstep(-0.11, 0.15, sun.y));
+    let pale = vec3(2.80, 1.60, 0.80);
+    let horizon = mix(vec3(0.29, 0.31, 0.49), mix(ember, pale, dawn), pow(sunward, 3.2));
+    let dusk = mix(horizon, mix(vec3(0.085, 0.11, 0.24), vec3(0.22, 0.36, 0.68), dawn), high);
+    let night_horizon = mix(vec3(0.045, 0.077, 0.161), vec3(0.013, 0.024, 0.058), midnight);
+    let moonlit = mix(night_horizon, vec3(0.004, 0.010, 0.034), high);
+    let clear = mix(mix(daylight, dusk, twilight), moonlit, night);
+    let cloud = mix(vec3(0.84, 1.02, 1.25), vec3(0.12, 0.18, 0.30), rain) * mix(0.08, 1.0, day);
+    var mirror = mix(clear, cloud, overcast);
+    let mountain = smoothstep(0.07, 0.24, reflected.y + 0.076 * swell(reflected.xz * 10.0).x);
+    mirror *= mix(vec3(0.19, 0.27, 0.32), vec3(1.0), mountain);
 #ifdef DEPTH_PREPASS
-    // Keep accurate hull and shoreline reflections close to the viewer. Distant
-    // water smoothly switches to the sky reflection without a per-pixel ray march.
+    // Project the reflected direction to infinity to pick up the current
+    // HDR sky, cloud cover and alpenglow above the reflected silhouette.
+    let sky_clip = view.clip_from_world * vec4(reflected, 0.0);
+    let sky_uv = sky_clip.xy / max(0.001, sky_clip.w) * vec2(0.5, -0.5) + 0.5;
+    if sky_clip.w > 0.0 && all(sky_uv > vec2(0.0)) && all(sky_uv < vec2(1.0)) {
+        let sky_pos = view.viewport.xy + sky_uv * view.viewport.zw;
+        if prepass_depth(vec4(sky_pos, 0.0, 1.0), 0u) == 0.0 {
+            let sky = textureSampleLevel(view_transmission_texture, view_transmission_sampler, sky_uv, 0.0).rgb;
+            let edge = min(sky_uv, 1.0 - sky_uv);
+            mirror = mix(mirror, min(sky, vec3(4.0)), smoothstep(0.0, 0.09, min(edge.x, edge.y)));
+        }
+    }
     let reflection_range = mix(320.0, 145.0, rain);
     let detail = 1.0 - smoothstep(0.62 * reflection_range, reflection_range, dist_eye);
     if detail > 0.0 {
-        let softened = normalize(vec3(slope.x * 0.45, 1.0, slope.y * 0.56));
-        let hit = trace_lake(p, reflect(-to_eye, softened), mirror);
-        mirror = mix(mirror, hit, detail);
+        let softened = normalize(vec3(slope.x * 0.58, 1.0, slope.y * 0.68));
+        mirror = mix(mirror, trace_lake(p, reflect(-to_eye, softened), mirror), detail);
     }
 #endif
-    let fresnel = 0.085 + glancing * 0.65 + (1.0 - facing) * 0.102;
-    var color = mix(body, mirror * vec3(0.74, 0.91, 0.99), fresnel);
+    // Schlick approximation with R0 for the air / water interface.
+    let fresnel = 0.0204 + 0.9796 * pow(1.0 - facing, 5.0);
+    var color = mix(body, mirror * vec3(0.89, 0.96, 0.99), fresnel);
+    let foam_tint = mix(vec3(0.76, 0.90, 1.0), glint_tint.rgb, twilight * 0.52);
+    color = mix(color, foam_tint * light * mix(0.10, 1.0, day), foam);
 
-    // Sunlit shallow caustics + delicate lapping shoreline foam.
-    color += vec3(0.045, 0.17, 0.145) * caustic * shade * (1.0 - overcast) * facing * facing * day_light;
-    let foam_col = mix(
-        mix(vec3(0.78, 0.92, 0.96), vec3(0.95, 0.72, 0.54), twilight * 0.7),
-        vec3(0.18, 0.26, 0.38),
-        night,
-    ) * (0.45 + 0.55 * shade);
-    color = mix(color, foam_col, shore_foam * 0.56);
-
-    // Broaden sub-pixel sun glints while preserving their integrated brightness.
-    let spec_scale = mix(1.0, 0.42, night);
-    let sharpness = mix(1700.0, 160.0, smoothstep(0.04, 0.4, scale));
-    color += (1.0 - overcast) * shade * glint_tint.rgb * spec_scale * (
-        0.21 * pow(glint, 18.0) + 1.15 * pow(glint, 165.0)
-        + 22.0 * (sharpness / 1700.0) * pow(glint, sharpness)
-    );
+    // Broaden subpixel glints while preserving their integrated brightness.
+    let sky_light = saturate(dot(reflected, celestial.xyz));
+    let roughness = smoothstep(0.014, 0.42, scale);
+    let power = mix(2200.0, 160.0, roughness);
+    let spark = pow(sunward, power) * (power / 2200.0);
+    let path = dot(-to_eye.xz, vec2(-sun.z, sun.x));
+    let height_error = to_eye.y - sun.y;
+    let sheen = exp(-path * path * 166.0 - height_error * height_error * 17.0);
+    let reflection = 0.36 * pow(sunward, 32.0) + 1.5 * pow(sunward, 175.0) + 20.0 * spark
+        + twilight * sheen * sunward * (0.68 + 1.9 * ripple.x);
+    let moon = night * (0.15 * pow(sky_light, 110.0) + 2.4 * pow(sky_light, power) * (power / 2200.0));
+    color += glint_tint.rgb * (clear_sun * reflection + moon * shade * (1.0 - overcast));
 
     // Lightning column reflection on disturbed water.
     if strike.w > 0.0 {

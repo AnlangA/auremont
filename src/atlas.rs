@@ -2,7 +2,10 @@
 //! Doors and roof outlines come from the same manifest used by the walker.
 use crate::{
     hud::{Language, MapFont},
-    Layout, Town, View, PLAN, STOPS,
+    interaction::InteractionState,
+    motion::{piers, Lake, World},
+    surface::Surface,
+    InteractionEndReason, Layout, Town, View, PLAN, STOPS,
 };
 use auremont_proto::CharacterRole;
 use bevy::{
@@ -23,6 +26,7 @@ pub struct Atlas {
 #[derive(Resource)]
 struct Artwork {
     plan: Handle<Image>,
+    skiff: Handle<Image>,
     knight_pointer: Handle<Image>,
     princess_pointer: Handle<Image>,
 }
@@ -69,6 +73,9 @@ struct LiveHorseMarker {
     role: CharacterRole,
 }
 
+#[derive(Component)]
+struct LiveSkiff(usize);
+
 impl Plugin for AtlasPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Atlas>()
@@ -86,14 +93,16 @@ impl Plugin for AtlasPlugin {
 
 // The artist's map stays in unscaled plan coordinates. The exported
 // manifest and real-time player's position are in metres at scale PLAN.
-const WEST: f32 = -500.;
-const NORTH: f32 = 477.;
-const W: usize = 2000;
-const H: usize = 2140;
+// Leave room for the outer landings and their moored boats on all four edges.
+const WEST: f32 = -520.;
+const NORTH: f32 = 500.;
+const W: usize = 2080;
+const H: usize = 2224;
 const PX: f32 = 2.;
 const SHEET: Vec2 = Vec2::new(1048., 704.);
 const MAP: Vec2 = Vec2::new(590., 590. * H as f32 / W as f32);
 const ORIGIN: Vec2 = Vec2::new(18., 54.);
+const MAP_SCALE: f32 = MAP.x * PX / W as f32;
 
 #[derive(Default)]
 struct MapView {
@@ -107,14 +116,20 @@ impl MapView {
         2.0_f32.powf(self.level)
     }
     fn project(&self, x: f32, y: f32) -> Vec2 {
-        ORIGIN + (Vec2::new(x - WEST, NORTH - y) * (MAP.x / 1000.) - self.origin) * self.zoom()
+        ORIGIN + (Vec2::new(x - WEST, NORTH - y) * MAP_SCALE - self.origin) * self.zoom()
     }
     fn unproject(&self, local: Vec2) -> Vec2 {
-        let map_pt = self.origin + local / self.zoom();
-        Vec2::new(
-            WEST + map_pt.x * (1000. / MAP.x),
-            NORTH - map_pt.y * (1000. / MAP.x),
-        )
+        let map_pt = (self.origin + local / self.zoom()) / MAP_SCALE;
+        Vec2::new(WEST + map_pt.x, NORTH - map_pt.y)
+    }
+    fn destination(&self, local: Vec2) -> Vec2 {
+        let position = self.unproject(local) * PLAN;
+        // The ladder signs and boat icons straddle the waterline at low zoom.
+        // Land on the planks just behind the ladder when aiming for a sign.
+        let radius = 4.5 * PLAN / (MAP_SCALE * self.zoom());
+        piers()
+            .find_map(|(end, out)| (end.distance(position) <= radius).then_some(end - out * 1.5))
+            .unwrap_or(position)
     }
     fn contains(p: Vec2) -> bool {
         let local = p - ORIGIN;
@@ -156,6 +171,27 @@ fn image(width: usize, height: usize, pixels: Vec<u8>) -> Image {
         TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::default(),
     )
+}
+
+// A pointed bow and a transverse bench keep a moored skiff distinct from a pier.
+fn skiff_symbol() -> Image {
+    let mut pixels = vec![0; 32 * 32 * 4];
+    for (i, rgba) in pixels.chunks_exact_mut(4).enumerate() {
+        let x = ((i % 32) as f32 - 15.5).abs();
+        let y = (i / 32) as f32;
+        let half = (0.75 * y).min(9.).min(23. - 0.56 * y);
+        if x <= half + 1.5 && y < 31. {
+            let color = if x > half || y > 28. {
+                [10, 36, 58, 255]
+            } else if x > half - 3. || (15. ..19.).contains(&y) || y > 25. {
+                [255, 239, 180, 255]
+            } else {
+                [131, 69, 51, 255]
+            };
+            rgba.copy_from_slice(&color);
+        }
+    }
+    image(32, 32, pixels)
 }
 
 type Rgb = [u8; 3];
@@ -207,6 +243,7 @@ fn draw_plan(
     mut images: ResMut<Assets<Image>>,
     town: Res<Town>,
     layout: Res<Layout>,
+    lake: Res<Lake>,
 ) {
     let mut chart = Chart(vec![255; W * H * 4]);
     let mut seed = 11u32;
@@ -229,9 +266,9 @@ fn draw_plan(
             // The outer counties form a connected ring. Evaluate the sea and
             // inland lake edges separately to avoid coastlines through the corners.
             let margin = Vec2::new(x.abs() - 480., (y - 27.).abs() - 435.);
-            let lake = Vec2::new(x.abs() - 344., (y - 60.).abs() - 284.);
+            let inner = Vec2::new(x.abs() - 344., (y - 60.).abs() - 284.);
             let mut coast = (margin.max(Vec2::ZERO).length() + margin.max_element().min(0.))
-                .max(-(lake.max(Vec2::ZERO).length() + lake.max_element().min(0.)));
+                .max(-(inner.max(Vec2::ZERO).length() + inner.max_element().min(0.)));
             for &(u, v, a, b) in &islands {
                 let q = Vec2::new((x.abs() - u).abs() - a, (y - v).abs() - b);
                 let mut sd = q.max(Vec2::ZERO).length() + q.max_element().min(0.);
@@ -246,7 +283,12 @@ fn draw_plan(
                     coast = sd;
                 }
             }
-            let color: Rgb = if coast > 0. {
+            let color: Rgb = if (-221. ..-151.).contains(&y)
+                && x.abs() < 98.
+                && !lake.contains(Vec2::new(x, y) * PLAN)
+            {
+                [71, 99, 69]
+            } else if coast > 0. {
                 if (coast - 3.5).abs() < 0.26 || (coast - 6.).abs() < 0.21 {
                     [58, 106, 118]
                 } else if coast < 2.6 {
@@ -614,15 +656,42 @@ fn draw_plan(
             }
         }
     }
-    // Timber piers extend away from the two viaducts, with brass ladder
-    // rails at the deep ends. Draw them at their physical coordinates.
-    for side in [-1., 1.] {
-        for &(x, y, dir) in &[(58.3675, -17., -1.), (60.24, -89., 1.)] {
-            chart.block(side * x, y - dir * 4.5, 5., 9., 0., [168, 119, 68], path);
-            for dx in [-1.6, 1.6] {
-                chart.circle(side * x + dx, y, 1.45, [108, 228, 220]);
-            }
-        }
+    // Follow the actual switchbacks so the marked path remains useful at 4×.
+    let ridge: Vec<[f32; 3]> =
+        serde_json::from_str(include_str!("../art/ridge.json")).expect("Ridge landings");
+    for pair in ridge.windows(2) {
+        let [x, y, _] = pair[0];
+        let [u, v, _] = pair[1];
+        let length = (u - x).hypot(v - y);
+        chart.block(
+            (x + u) * 0.5,
+            (y + v) * 0.5,
+            length + 2.,
+            3.5,
+            (v - y).atan2(u - x),
+            path,
+            brim,
+        );
+    }
+    if let Some(&[x, y, _]) = ridge.iter().max_by(|a, b| a[2].total_cmp(&b[2])) {
+        chart.circle(x, y, 6., [70, 59, 36]);
+        chart.circle(x, y, 4.6, [255, 216, 119]);
+        chart.circle(x, y, 2., [133, 68, 42]);
+    }
+    for (end, out) in piers() {
+        let tip = end / PLAN;
+        let center = tip - out * 4.25;
+        chart.block(
+            center.x,
+            center.y,
+            8.5,
+            5.,
+            out.to_angle(),
+            [168, 119, 68],
+            path,
+        );
+        chart.circle(tip.x, tip.y, 4., [12, 64, 78]);
+        chart.circle(tip.x, tip.y, 2.9, [123, 236, 224]);
     }
     // Orientation landmarks without roofs in the marching provinces.
     for side in [-1., 1.] {
@@ -763,12 +832,12 @@ fn draw_plan(
         chart.circle(door.x / PLAN, door.y / PLAN, 2.55, [65, 43, 25]);
         chart.circle(door.x / PLAN, door.y / PLAN, 1.7, [255, 216, 119]);
     }
-    // Survey bar measured in real scene metres, between the southern bridges.
+    // Survey bar measured in real scene metres, east of the southern quay.
     let segment = 50. / PLAN;
     for i in 0..4 {
         chart.block(
-            (i as f32 - 1.5) * segment,
-            -188.,
+            340. + (i as f32 - 1.5) * segment,
+            -493.,
             segment,
             4.,
             0.,
@@ -815,6 +884,7 @@ fn draw_plan(
     };
     commands.insert_resource(Artwork {
         plan: images.add(image(W, H, chart.0)),
+        skiff: images.add(skiff_symbol()),
         knight_pointer: images.add(make_pointer([78, 232, 255, 255], [10, 36, 58, 255])),
         princess_pointer: images.add(make_pointer([255, 134, 190, 255], [76, 18, 46, 255])),
     });
@@ -863,11 +933,35 @@ fn fill(pin: bool, hovered: bool, pier: bool) -> Color {
     }
 }
 
+fn map_hint(view: &View, chinese: bool) -> &'static str {
+    if view.travel_failed > 0. {
+        return if chinese {
+            "这里没有安全落脚点，请选择附近的空地"
+        } else {
+            "No safe landing here. Choose a nearby open spot."
+        };
+    }
+    let p = view.pos / PLAN;
+    if !MapView::contains(MapView::default().project(p.x, p.y)) {
+        return if chinese {
+            "你在地图范围外，Shift + 单击选择返回地点"
+        } else {
+            "Outside the atlas   ·   Shift + click to travel back"
+        };
+    }
+    if chinese {
+        "滚轮缩放   ·   拖动平移   ·   单击设标   ·   Shift + 单击传送"
+    } else {
+        "Scroll to zoom   ·   Drag to pan   ·   Click to pin   ·   Shift + click to travel"
+    }
+}
+
 fn navigate(
     keys: Res<ButtonInput<KeyCode>>,
     lang: Res<Language>,
     mut atlas: ResMut<Atlas>,
     mut view: ResMut<View>,
+    interaction: Option<ResMut<InteractionState>>,
     mut buttons: Query<(
         &Interaction,
         &Choice,
@@ -890,10 +984,13 @@ fn navigate(
         return;
     }
     let mut marked = None;
-    for (interaction, choice, _, _) in &buttons {
-        match interaction {
+    for (state, choice, _, _) in &buttons {
+        match state {
             Interaction::Pressed => {
                 view.jump(choice.id);
+                if let Some(mut state) = interaction {
+                    state.cancel_local(InteractionEndReason::Cancelled);
+                }
                 atlas.open = false;
                 return;
             }
@@ -923,10 +1020,8 @@ fn navigate(
         } else {
             format!("{en}   ·   {meters} m away   ·   Click to travel")
         }
-    } else if lang.0 {
-        "滚轮缩放   ·   拖动平移   ·   单击空白设导航标".into()
     } else {
-        "Scroll zoom   ·   Drag pan   ·   Click map to pin".into()
+        map_hint(&view, lang.0).into()
     };
     for mut text in &mut status {
         if text.0 != hint {
@@ -938,6 +1033,7 @@ fn navigate(
 #[derive(Default)]
 struct PinPress {
     down_local: Option<Vec2>,
+    travel: bool,
     dragged: bool,
 }
 
@@ -952,19 +1048,21 @@ struct DisplayCache {
 #[allow(clippy::too_many_arguments)]
 fn display(
     mut commands: Commands,
-    atlas: Res<Atlas>,
+    mut atlas: ResMut<Atlas>,
     art: Res<Artwork>,
     lang: Res<Language>,
     font: Res<MapFont>,
     window: Single<&Window>,
     mut view: ResMut<View>,
-    interaction: Option<Res<crate::interaction::InteractionState>>,
+    mut interaction: Option<ResMut<InteractionState>>,
     mut atlas_vp: ResMut<AtlasViewport>,
     overlay: Query<Entity, With<Overlay>>,
     buttons_q: Query<&Interaction, With<Choice>>,
     mut cache: Local<DisplayCache>,
     buttons: Res<ButtonInput<MouseButton>>,
     wheel: Res<AccumulatedMouseScroll>,
+    keys: Res<ButtonInput<KeyCode>>,
+    (town, surface, lake): (Res<Town>, Res<Surface>, Res<Lake>),
 ) {
     let screen = Vec2::new(window.width(), window.height());
     let k = ((screen - Vec2::splat(34.)) / SHEET)
@@ -987,35 +1085,39 @@ fn display(
     if atlas.open && in_map && !on_button {
         if buttons.just_pressed(MouseButton::Left) {
             cache.press.down_local = cursor;
+            cache.press.travel = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
             cache.press.dragged = false;
         }
-        if buttons.pressed(MouseButton::Left) {
-            if let (Some(start), Some(now)) = (cache.press.down_local, cursor) {
-                if start.distance(now) > 5. {
-                    cache.press.dragged = true;
-                }
+        if let (Some(start), Some(now)) = (cache.press.down_local, cursor) {
+            if start.distance(now) > 5. {
+                cache.press.dragged = true;
             }
-        }
-        if buttons.just_released(MouseButton::Left) {
-            if !cache.press.dragged {
-                if let Some(local) = cursor {
-                    let plan = atlas_vp.view.unproject(local);
-                    if view
-                        .waypoint
-                        .is_some_and(|old| old.distance(plan) < 18. / atlas_vp.view.zoom())
+            if buttons.just_released(MouseButton::Left) && !cache.press.dragged {
+                if cache.press.travel {
+                    let world = World {
+                        town: &town,
+                        surface: &surface,
+                        lake: &lake,
+                    };
+                    if crate::travel::place(&mut view, &world, atlas_vp.view.destination(now), None)
                     {
-                        view.waypoint = None;
-                    } else {
-                        view.waypoint = Some(plan);
+                        if let Some(state) = interaction.as_deref_mut() {
+                            state.cancel_local(InteractionEndReason::Cancelled);
+                        }
+                        atlas.open = false;
                     }
+                } else {
+                    let plan = atlas_vp.view.unproject(now);
+                    let clear = view
+                        .waypoint
+                        .is_some_and(|old| old.distance(plan) < 18. / atlas_vp.view.zoom());
+                    view.waypoint = (!clear).then_some(plan);
                 }
             }
-            cache.press.down_local = None;
-            cache.press.dragged = false;
         }
-    } else if !buttons.pressed(MouseButton::Left) {
-        cache.press.down_local = None;
-        cache.press.dragged = false;
+    }
+    if !buttons.pressed(MouseButton::Left) {
+        cache.press = PinPress::default();
     }
 
     let panning = buttons.pressed(MouseButton::Right)
@@ -1109,10 +1211,7 @@ fn display(
                 ));
                 s.spawn(at(292., 8., 466., 38.)).with_child((
                     HoverStatus,
-                    Text::new(local(
-                        "滚轮缩放   ·   拖动平移   ·   单击空白设导航标",
-                        "Scroll zoom   ·   Drag pan   ·   Click map to pin",
-                    )),
+                    Text::new(map_hint(&view, lang.0)),
                     TextFont {
                         font: font.0.clone(),
                         font_size: 13.5 * k,
@@ -1132,8 +1231,17 @@ fn display(
                         ..ImageNode::new(art.plan.clone())
                     },
                 ));
+                for id in 0..view.boats.skiffs.len() {
+                    s.spawn((
+                        LiveSkiff(id),
+                        at(0., 0., 14., 14.),
+                        ImageNode::new(art.skiff.clone()),
+                        Visibility::Hidden,
+                        bevy::ui::FocusPolicy::Pass,
+                    ));
+                }
                 let n = project(-276., 307.);
-                let scale = project(0., -206.);
+                let scale = project(340., -511.);
                 if MapView::contains(scale) {
                     s.spawn(at(scale.x - 56., scale.y - 9., 112., 18.))
                         .with_child(text(local("200 米", "200 m"), 12., GOLD));
@@ -1348,41 +1456,46 @@ fn display(
                     at(628., 646., 21., 21.),
                     ImageNode::new(art.knight_pointer.clone()),
                 ));
-                s.spawn(label(653., 643., 62., 27.)).with_child(text(
+                s.spawn(label(653., 643., 51., 27.)).with_child(text(
                     local("骑士", "Knight"),
                     13.5,
                     PAPER,
                 ));
                 s.spawn((
-                    at(716., 646., 21., 21.),
+                    at(703., 646., 21., 21.),
                     ImageNode::new(art.princess_pointer.clone()),
                 ));
-                s.spawn(label(741., 643., 66., 27.)).with_child(text(
+                s.spawn(label(728., 643., 60., 27.)).with_child(text(
                     local("公主", "Princess"),
                     13.5,
                     PAPER,
                 ));
                 s.spawn((
-                    at(812., 651., 11., 11.),
+                    at(792., 651., 11., 11.),
                     BackgroundColor(GOLD),
                     BorderColor(Color::srgb(0.3, 0.19, 0.085)),
                     BorderRadius::MAX,
                 ));
-                s.spawn(label(828., 643., 84., 27.)).with_child(text(
-                    local("可开关门", "Doors"),
+                s.spawn(label(808., 643., 51., 27.)).with_child(text(
+                    local("入口", "Doors"),
                     13.5,
                     PAPER,
                 ));
                 s.spawn((
-                    at(916., 649., 14., 14.),
-                    BackgroundColor(fill(true, false, true)),
-                    BorderColor(PIER),
+                    at(865., 651., 11., 11.),
+                    BackgroundColor(PIER),
                     BorderRadius::MAX,
                 ));
-                s.spawn(label(935., 643., 94., 27.)).with_child(text(
-                    local("游泳码头", "Swim pier"),
+                s.spawn(label(881., 643., 56., 27.)).with_child(text(
+                    local("码头", "Piers"),
                     13.5,
                     PIER,
+                ));
+                s.spawn((at(936., 647., 19., 19.), ImageNode::new(art.skiff.clone())));
+                s.spawn(label(960., 643., 66., 27.)).with_child(text(
+                    local("划艇", "Skiffs"),
+                    13.5,
+                    PAPER,
                 ));
             });
         });
@@ -1434,11 +1547,32 @@ fn update_live_markers(
         (&LiveHorseMarker, &mut Node, &mut Visibility),
         (Without<LiveActorMarker>, Without<LiveActorLabel>),
     >,
+    mut skiffs: Query<
+        (&LiveSkiff, &mut Node, &mut Transform, &mut Visibility),
+        (
+            Without<LiveActorMarker>,
+            Without<LiveActorLabel>,
+            Without<LiveHorseMarker>,
+        ),
+    >,
 ) {
     if !atlas.open {
         return;
     }
     let k = atlas_vp.scale;
+    for (id, mut node, mut transform, mut visibility) in &mut skiffs {
+        let skiff = &view.boats.skiffs[id.0];
+        let plan = skiff.pos / PLAN;
+        let pt = atlas_vp.view.project(plan.x, plan.y);
+        if MapView::contains(pt) {
+            node.left = Val::Px((pt.x - 7.) * k);
+            node.top = Val::Px((pt.y - 7.) * k);
+            transform.rotation = Quat::from_rotation_z(skiff.facing);
+            *visibility = Visibility::Inherited;
+        } else {
+            *visibility = Visibility::Hidden;
+        }
+    }
     let local_role = interaction
         .as_deref()
         .map_or(CharacterRole::Knight, |i| i.local_role);
@@ -1462,15 +1596,26 @@ fn update_live_markers(
     }
 
     for (label_m, mut node, mut vis) in &mut labels_q {
+        // On the full atlas the nearby numbered stops share the label area.
+        // The two marker colours are identified in the permanent legend.
+        if atlas_vp.view.zoom() < 1.6 {
+            *vis = Visibility::Hidden;
+            continue;
+        }
         let Some((pos, _, _, _)) = live_role_pose(label_m.role, &view, interaction.as_deref())
         else {
             *vis = Visibility::Hidden;
             continue;
         };
         let pt = atlas_vp.view.project(pos.x / PLAN, pos.y / PLAN);
-        if MapView::contains(pt) {
-            node.left = Val::Px((pt.x - 36.) * k);
-            node.top = Val::Px((pt.y + 14.) * k);
+        let top = if label_m.role == local_role {
+            pt.y - 34.
+        } else {
+            pt.y + 16.
+        };
+        if MapView::contains(pt) && top >= ORIGIN.y && top + 18. <= ORIGIN.y + MAP.y {
+            node.left = Val::Px((pt.x - 36.).clamp(ORIGIN.x, ORIGIN.x + MAP.x - 72.) * k);
+            node.top = Val::Px(top * k);
             *vis = Visibility::Inherited;
         } else {
             *vis = Visibility::Hidden;
@@ -1530,11 +1675,22 @@ mod tests {
                 "Unmapped destination ({x},{y})"
             );
         }
+        for (end, out) in piers() {
+            let plan = end / PLAN;
+            let marker = view.project(plan.x, plan.y);
+            assert!(MapView::contains(marker), "Pier outside atlas at {plan:?}");
+            let destination = view.destination(marker - ORIGIN);
+            assert!(destination.distance(end - out * 1.5) < 0.001);
+        }
+        for skiff in View::default().boats.skiffs {
+            let plan = skiff.pos / PLAN;
+            assert!(
+                MapView::contains(view.project(plan.x, plan.y)),
+                "Skiff outside atlas at {plan:?}"
+            );
+        }
         let pointer = Vec2::new(327., 244.);
-        let anchor = Vec2::new(
-            WEST + pointer.x * 1000. / MAP.x,
-            NORTH - pointer.y * 1000. / MAP.x,
-        );
+        let anchor = Vec2::new(WEST + pointer.x / MAP_SCALE, NORTH - pointer.y / MAP_SCALE);
         view.update(Some(pointer), false, 1.5);
         assert!(view.project(anchor.x, anchor.y).distance(ORIGIN + pointer) < 0.001);
         // Pan repeatedly beyond the lower right at full zoom.

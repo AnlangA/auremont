@@ -1,7 +1,21 @@
-"""Oak swimming landings on the four secondary viaducts.
-Coordinates are the same unscaled site metres as highroad.span.
-"""
+"""Oak swimming landings, measured at the deck edge above each ladder."""
+import json
+from pathlib import Path
+
 from atelier import *
+
+# Same unscaled site metres as highroad.span. Blender angles turn CCW from south.
+PIERS = json.loads(Path(__file__).with_name('piers.json').read_text())
+
+
+def bank_mouths(x, y, angle, length):
+    """Project the landward ends onto a matching stretch of quay."""
+    c, s = cos(angle), sin(angle)
+    for u, v, a in PIERS:
+        along = (u-x)*c + (v-y)*s
+        out = (u-x)*s - (v-y)*c
+        if abs(along) < length/2 and abs(out-8) < .001 and cos(a-angle) > .999:
+            yield along
 
 
 def _hawser(a,b,sag,r,m):
@@ -142,12 +156,18 @@ def _ladder():
 
 def build():
     rng=random.Random(4914)
-    for side,name in ((-1,'West'),(1,'East')):
-        for x,y,a,label in ((58.3675,-5,0,'Guilds'),(60.24,-101,pi,'Valley')):
-            district=name+' • '+label
-            with frame(x*side,y,0,a):
-                group('Bathing pier • '+district)
-                _piles()
-                _planking(rng)
-                group('Swim ladder • '+district)
-                _ladder()
+    viaducts=('East • Guilds', 'West • Guilds', 'East • Valley', 'West • Valley')
+    for i,(x,y,a) in enumerate(PIERS):
+        district=viaducts[i] if i<len(viaducts) else f'Quay {x} {y}'
+        # Deck geometry extends to local y=-12, eight metres past the bank.
+        with frame(x-12*sin(a),y+12*cos(a),0,a):
+            group('Bathing pier • '+district)
+            if i>=len(viaducts):
+                box(0,-2.78,-.045,4.90,1.72,.14,'paving')
+                for side in (-1,1):
+                    box(2.24*side,-2.78,.03,.14,1.72,.025,'light')
+                    box(.68*side,-2.78,.03,.06,1.72,.024,'gold')
+            _piles()
+            _planking(rng)
+            group('Swim ladder • '+district)
+            _ladder()

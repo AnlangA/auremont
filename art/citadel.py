@@ -2,6 +2,7 @@
 from atelier import *
 from palace import shell
 import stairs
+import vigil
 
 DUSK = '#393537'
 IRONSTONE = '#555356'
@@ -48,7 +49,7 @@ def quatrefoil(x,y,z,r,bright=False):
     roundel(x,y-.043,z,r*.19,GILT,6)
 
 
-def tracery(x,y,z,w,h,rich=False,warm=False):
+def tracery(x,y,z,w,h,rich=False,warm=False,opened=False):
     """A pair of trefoil lights under a pointed arch with an oculus."""
     t = min(w*.115,.31)
     if rich:
@@ -57,8 +58,22 @@ def tracery(x,y,z,w,h,rich=False,warm=False):
     else:
         panel(x,y-.025,z,w+2*t,h+1.4*t,'shade',5)
         panel(x,y-.043,z,w+t,h+.64*t,IVORY,5)
-    with sash(x,y-.062,z,w,h,opening=h-min(.81*w,.76*h)):
+    clear = h-min(.81*w,.76*h)
+    with sash(x,y-.062,z,w,h,opening=clear,max_depth=1.76,open_at_start=opened):
         panel(x,y-.062,z,w,h,INK)
+        # The inside of the opening carries the same leaded lights as the
+        # façade. All panes and mullions swing together on the same hinge.
+        for sign in (-1,1):
+            u = x + sign*.235*w
+            box(u,y-.049,z+clear*.5,w*.427,.014,clear*.97,SAPPHIRE)
+            for k in range(3):
+                mid = z+clear*(k+.5)/3
+                q, dh = .176*w, clear*.145
+                face([(u,y-.033,mid-dh),(u-q,y-.033,mid),(u,y-.033,mid+dh),
+                      (u+q,y-.033,mid)],(MALACHITE,'#f6d290',WINE)[k])
+                if k:
+                    box(u,y-.024,z+clear*k/3,w*.447,.04,.055,BRONZE)
+        box(x,y-.026,z+clear*.5,.064*w,.074,clear,GILT)
         c = h-w*.65
         for sign in (-1,1):
             u = x+sign*.235*w
@@ -305,16 +320,14 @@ def nave():
     south_portal()
     group('Citadel • Long choir and transept')
     box(0,-1.5,-.102,30.87,50.44,.264,'shade')
-    box(0,-1.5,29.6,30.88,47.57,15.2,'rock')
     box(0,23,18.6,30.88,1.44,37.2,'rock')
     block(0,23,30.88,1.44)
     for s in (-1,1):
-        box(14.72*s,-1.5,11,1.44,47.56,22,'rock')
-        block(14.72*s,-1.5,1.44,47.56)
+        vigil.side_wall(s)
         with frame(15.44*s,0,0,s*pi/2):
             for j in range(4):
                 y = (-6.82+j*6.69)*s
-                tracery(y,-.045,18,4.77,14,True)
+                tracery(y,-.045,17.70,2.39,3.78,True)
                 for i in (-1,0,1):
                     if j==3 and i==s:
                         # The rear lantern crosses this end of the clerestory.
@@ -323,13 +336,14 @@ def nave():
             box(0,-.11,36.36,46,.53,.55,'shade')
             box(0,-.1,36.81,47,.74,.34,IVORY)
         # Steep continuous ridge roof. Copper straps follow every second buttress.
-        face([(s*15.85,-26.79,37.12),(s*15.85,23.91,37.12),
-              (0,23.91,51.68),(0,-26.79,51.68)][::s],'slate')
+        vigil.roof_slope(s)
         box(s*15.53,-1.5,37.134,.863,50.51,.373,TEAL)
         for j in range(7):
             y = -25.62+8.023*j
-            bar((s*15.83,y,37.19),(0,y,51.77),.14,.202,TEAL)
-    box(0,-1.5,51.679,.822,50.72,.44,TEAL)
+            edge = vigil.roof_opening(y)
+            bar((s*15.83,y,37.19),(s*edge,y,51.77-edge*.921),.14,.202,TEAL)
+    for lo,hi in [(-26.86,-4.64),(13.84,23.86)]:
+        box(0,(lo+hi)/2,51.679,.822,hi-lo,.44,TEAL)
     for s, y in ((1,-26.76),(-1,23.76)):
         with frame(0,y,0,0 if s==1 else pi):
             solid([(-15.77,37.065),(15.77,37.065),(0,51.66)],-.049,.419,'rock')
@@ -423,7 +437,7 @@ def octagon(z,r,h,style=0):
                 a = .915*r
                 w = .472*r
                 lit = style and i%2==0
-                tracery(0,-a,1.88,w,h-3.69,style==2,lit)
+                tracery(0,-a,1.88,w,h-3.69,style==2,lit,opened=i==0 and style==1)
                 if style==2:
                     for s in (-1,1):
                         box(s*r*.317,-a-.116,h*.49,.297,.454,h-.79,'shade')
@@ -432,15 +446,23 @@ def octagon(z,r,h,style=0):
                 cyl(0,-r*.988,h*.5,r*.056,h*.98,'shade',8)
                 if style:
                     needle(0,-r*1.013,h-.88,r*.132,r*1.31,style==2)
-        cyl(0,0,h-.073,r*1.022,.24,'shade',8)
+        with frame(0,0,0,pi/8):
+            cyl(0,0,h-.073,r*1.086,.24,'shade',8)
 
 
 def crossing():
     group('Citadel • Vigil lantern')
     with frame(0,4.6):
         with frame(0,0,0,pi/8):
-            shell([(39,10,None),(48.2,10,'rock'),(49.41,10.71,'shade'),
+            shell([(41.95,10,None),(48.2,10,'rock'),(49.41,10.71,'shade'),
                    (49.63,10.74,IVORY)],8)
+        for j in range(8):
+            with frame(0,0,37.8,j*pi/4):
+                # Carry the lantern on open arches above the attic promenade.
+                for sign in (-1,1):
+                    box(sign*3.18,-9.24,2.075,1.29,.48,4.15,'stone')
+                trim(0,-9.24,0,5.07,3.91,.52,.22,'shade')
+                trim(0,-8.95,0,5.07,3.91,.08,.07,'gold')
         octagon(49.29,9.72,12.68,2)
         high_spire(61.71,10.36,29.48,'slate',True)
         # A second tier of slender finials flows into the lead roof.
@@ -453,58 +475,8 @@ def crossing():
 
 
 def front_belfry(s):
-    """The unpaired bells of the dawn and dusk. One spire and one cupola."""
-    group('Citadel • '+('Western bell' if s<0 else 'Eastern bell'))
-    h = 44.14 if s<0 else 40.87
-    r = 7.19
-    with frame(s*21.75,-18.71):
-        box(0,0,h*.5,r*2,r*2,h,'rock')
-        block(0,0,r*2,r*2)
-        for dz,dr,t,m in [(.71,.41,1.42,IRONSTONE),(1.522,.33,.36,IVORY),
-                          (12.25,.38,.78,'shade'),(12.79,.45,.205,IVORY),
-                          (24.79,.352,.56,IRONSTONE),(25.238,.45,.412,'stone'),
-                          (h-5.52,.295,.57,'shade'),(h-5.093,.49,.19,IVORY),
-                          (h-.88,.44,.64,'shade'),(h-.28,.638,.529,IVORY)]:
-            box(0,0,dz,2*(r+dr),2*(r+dr),t,m)
-        for j in range(4):
-            with frame(0,0,0,pi*j/2):
-                for i in (-1,1):
-                    if j==0 or j==s%4:
-                        tracery(i*2.48,-r,2.26,3.626,8.285,True)
-                        tracery(i*2.48,-r,13.68,3.991,10.21)
-                    if j!=(-s)%4:
-                        tracery(i*2.48,-r,26.361,3.856,h-32.861,True,j==s%4)
-                    if j==0:
-                        for k in range(5):
-                            box(i*2.48,-r-.141,h-8.31-k*.685,2.918,.127,.186,DUSK)
-                if j==0 or j==s%4:
-                    box(0,-r-.12,12.523,1.03,.78,25.044,'rock')
-                    banner(0,-r-.771,22.765,3.671,13.27)
-                    needle(0,-r-.241,25.365,.666,5.842)
-                    block(0,-r-.164,1.16,.631)
-                for k in range(-3,4):
-                    x = k*1.413
-                    panel(x,-r-.079,h-4.59,1.209,3.205,IVORY)
-                    panel(x,-r-.105,h-4.565,.926,2.979,DUSK)
-                    box(x,-r-.479,h-.229,.342,.526,1.483,'rock')
-                    box(x,-r-.49,h+.513,.417,.551,.201,IVORY)
-                box(0,-r-.421,h+.71,13.322,.492,.284,'shade')
-                x,y = r-.373,-r+.389
-                buttress(x,y,0,2.313,2.772,h+.516,11.972 if s<0 else 9.64)
-                block(x,y,3.01,3.25)
-                with frame(x,y,0,pi/2):
-                    for k in (0,1,2):
-                        if s==1 and j==2 and k==0:
-                            # The bottom of this pier abuts the nave's stained lights.
-                            continue
-                        z=2.673+k*12.754
-                        tracery(0,-1.48+k*.13,z,1.083,7.11)
-        if s<0:
-            octagon(h-.32,6.648,10.816,1)
-            high_spire(h+10.23,7.042,22.79)
-        else:
-            octagon(h-.16,6.726,10.397,1)
-            onion(h+9.944,7.56,15.45)
+    import belfry
+    belfry.build(s)
 
 
 def flyer(s,y,x1,x2,h1,h2,weight,lace=False):
@@ -578,7 +550,9 @@ def gallery(s):
         flyer(s,y,15.369,x,33.821,21.324,1.004,True)
         flyer(s,y,15.369,x,25.320,16.135,.871)
         if j in (0,3):
-            x=36.457
+            # Shorten the projection at the transept so its plinth and the
+            # front buttress leave a clear path under the flying arch.
+            x=35.52 if j==0 else 36.457
             with frame(x*s,y,0,s*pi/2):
                 buttress(0,0,0,1.48,2.832,12.293,5.413)
                 block(0,0,2.047,3.79)
@@ -692,3 +666,6 @@ def build():
             transept(s)
             _choir_loft(s)
         sanctum.build()
+        vigil.build()
+        import watchrooms
+        watchrooms.build()

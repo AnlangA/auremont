@@ -17,15 +17,16 @@ pub fn capture(
     mut storm: ResMut<crate::lightning::Storm>,
     camera: Single<&Transform, With<Camera3d>>,
     surfaces: Res<crate::surface::Surface>,
+    mut windows: ResMut<casement::Windows>,
     mut atlas: ResMut<crate::atlas::Atlas>,
     mut quit: EventWriter<AppExit>,
 ) {
-    if !view.ready || !surfaces.ready {
+    if !view.ready || !surfaces.ready || windows.is_moving() {
         return;
     }
     *frame += 1;
     let frame = *frame;
-    const SHOTS: [&str; 26] = [
+    const SHOTS: [&str; 43] = [
         "bevy",
         "rain",
         "snow",
@@ -52,6 +53,23 @@ pub fn capture(
         "hero_front",
         "dusk",
         "night",
+        "abbey_ridge",
+        "outer_pier",
+        "alpine_view",
+        "citadel_stairs",
+        "citadel_council",
+        "citadel_archive",
+        "citadel_bell",
+        "citadel_window",
+        "lake_sunrise",
+        "lake_sunset",
+        "morning_court",
+        "evening_court",
+        "afterglow",
+        "moonlight",
+        "midnight",
+        "valley_dawn",
+        "valley_midnight",
     ];
     if frame == 1 {
         trial(&motion::World {
@@ -62,6 +80,15 @@ pub fn capture(
         view.hidden = true;
         view.third = false;
         climate.auto = false;
+    }
+    if frame <= 2 {
+        let world = motion::World {
+            town: &town,
+            surface: &surfaces,
+            lake: &lake,
+        };
+        check_balconies(&world, &mut windows, frame == 1);
+        crate::citadel_check::windows(&world, &mut windows, frame == 1);
     }
     if frame < 32 {
         return;
@@ -126,6 +153,9 @@ pub fn capture(
             }
             8 => {
                 view.jump(5);
+                view.pos = Vec2::new(0., 61.) * PLAN;
+                view.motion = motion::Motion::at(view.pos, 0.);
+                view.tilt = 0.44;
                 view.tilt = 0.52;
             }
             9 => {
@@ -266,6 +296,71 @@ pub fn capture(
                 climate.set(0, true);
                 daylight.set_preset(2, true);
             }
+            26..=28 => {
+                let world = motion::World {
+                    town: &town,
+                    surface: &surfaces,
+                    lake: &lake,
+                };
+                daylight.set_preset(0, true);
+                let (pos, height, heading) = match i {
+                    26 => (Vec2::new(-17., -187.) * PLAN, Some(42.7), -0.45),
+                    27 => (Vec2::new(487.58, 249.) * PLAN, None, 1.01),
+                    _ => (Vec2::new(1102., 0.) * PLAN, None, -FRAC_PI_2),
+                };
+                assert!(travel::place(&mut view, &world, pos, height));
+                view.heading = heading;
+                view.motion.facing = heading;
+                view.tilt = if i == 27 { -0.84 } else { -0.08 };
+                view.third = false;
+            }
+            29..=33 => {
+                let (x, y, z, heading, tilt) = match i {
+                    29 => (10.7, -11.84, 5.64, 0.04, 0.21),
+                    30 => (1.36, -17.1, 27.4, 0.65, -0.09),
+                    31 => (-0.2, 8.42, 32.6, 0.65, -0.03),
+                    32 => (-21.75, -23.37, 43.82, 0.26, 0.23),
+                    _ => (12.35, -6.82, 27.4, FRAC_PI_2, 0.08),
+                };
+                view.pos = Vec2::new(x, y + 139.) * PLAN;
+                view.motion = motion::Motion::at(view.pos, heading);
+                view.motion.feet = 25. + z;
+                view.heading = heading;
+                view.tilt = tilt;
+                view.third = false;
+            }
+            34..=37 => {
+                let morning = i % 2 == 0;
+                daylight.set_preset(if morning { sky::SUNRISE } else { sky::SUNSET }, true);
+                view.jump(0);
+                view.third = false;
+                if i <= 35 {
+                    let sun = daylight.sun_dir();
+                    view.pos = Vec2::new(0., -53.) * PLAN;
+                    view.heading = sun.x.atan2(-sun.z) + sun.x.signum() * 0.24;
+                    view.tilt = 0.036;
+                } else {
+                    view.pos.y = -40. * PLAN;
+                    view.tilt = 0.14;
+                }
+            }
+            38..=42 => {
+                let phase = match i {
+                    38 => sky::AFTERGLOW,
+                    39 => sky::NIGHT,
+                    41 => sky::SUNRISE,
+                    _ => sky::MIDNIGHT,
+                };
+                daylight.set_preset(phase, true);
+                view.jump(0);
+                view.third = false;
+                view.pos.y = -53. * PLAN;
+                view.heading = -1.58;
+                view.tilt = 0.036;
+                if i >= 41 {
+                    view.aerial = true;
+                }
+            }
             _ => (),
         },
         9 => {
@@ -278,9 +373,153 @@ pub fn capture(
     }
 }
 
+// First test the closed panels, then wait for both animation and collision
+// transforms to settle before walking out onto each balcony and back.
+fn check_balconies(world: &motion::World, windows: &mut casement::Windows, opening: bool) {
+    let mut walker = View {
+        aerial: false,
+        ..default()
+    };
+    let mut count = 0;
+    for index in 0..windows.len() {
+        if !windows.is_passage(index) {
+            continue;
+        }
+        count += 1;
+        let (center, inward, sill) = windows.threshold(index);
+        let inside = center + inward * 1.55;
+        let balcony = center - inward * 0.95;
+        let mut pos = inside;
+        walker.heading = (-inward.x).atan2(-inward.y);
+        walker.pos = pos;
+        walker.motion = motion::Motion::at(pos, walker.heading);
+        walker.motion.feet = sill - 0.076;
+        assert_eq!(
+            windows.target(&walker, None),
+            Some(index),
+            "W{index} from inside"
+        );
+        walker.motion.walk(&mut pos, balcony - inside, 1., world);
+        if opening {
+            assert!(pos.distance(balcony) > 0.9, "W{index} closed");
+        } else {
+            assert!(
+                pos.distance(balcony) < 0.02 && (walker.motion.feet - sill).abs() < 0.1,
+                "W{index} balcony"
+            );
+            walker.pos = pos;
+            walker.heading += std::f32::consts::PI;
+            assert_eq!(
+                windows.target(&walker, None),
+                Some(index),
+                "W{index} from outside"
+            );
+            walker.motion.walk(&mut pos, inside - balcony, 1., world);
+            assert!(pos.distance(inside) < 0.02, "W{index} returning");
+        }
+        windows.set_open(index, opening);
+    }
+    assert!(count > 0, "Gallery needs the generated balconies");
+    if !opening {
+        info!("Verified {count} operable balcony entrances");
+    }
+}
+
+/// Probe a level with the same stepping and sliding as the player. Walking
+/// straight from one flight to the next misses routes around a stairwell.
+fn crosses_landing(world: &motion::World, origin: Vec2, target: Vec2, level: f32) -> bool {
+    use std::collections::{BinaryHeap, HashSet};
+
+    // Explore cells nearer the destination first. A 30 cm step is divided
+    // into three body sweeps by Motion::walk, including rail and wall checks.
+    const CELL: f32 = 0.30;
+    let mut visited = HashSet::from([IVec2::ZERO]);
+    let mut frontier = BinaryHeap::from([(0, 0)]);
+    let mut walker = motion::Motion::at(origin, 0.);
+    walker.feet = level;
+    let mut states = vec![(IVec2::ZERO, walker)];
+    let radius = origin.distance(target) + 3.;
+    while let Some((_, index)) = frontier.pop() {
+        let (cell, walker) = states[index];
+        let from = origin + cell.as_vec2() * CELL;
+        let step = |to: Vec2| {
+            let mut pos = from;
+            let mut next = walker;
+            next.walk(&mut pos, to - from, 1., world);
+            (next.action != motion::Action::Fall
+                && pos.distance(to) < 0.01
+                && (next.feet - level).abs() < 0.2)
+                .then_some(next)
+        };
+        if from.distance(target) < 0.45 && step(target).is_some() {
+            return true;
+        }
+        for direction in [IVec2::X, IVec2::Y, IVec2::NEG_X, IVec2::NEG_Y] {
+            let neighbor = cell + direction;
+            let to = origin + neighbor.as_vec2() * CELL;
+            let distance = to.distance(target);
+            if distance > radius || visited.contains(&neighbor) {
+                continue;
+            }
+            if let Some(next) = step(to) {
+                visited.insert(neighbor);
+                frontier.push((-(distance * 100.) as i32, states.len()));
+                states.push((neighbor, next));
+            }
+        }
+    }
+    false
+}
+
+fn check_landings(world: &motion::World, stairs: &[[f32; 7]]) {
+    let mut reached = Vec::new();
+    let mut pending = Vec::new();
+    for &[x, y, base, angle, _, run, rise] in stairs {
+        let uphill = Vec2::from_angle(angle).perp();
+        let bottom = Vec2::new(x, y) - uphill * 0.4;
+        let top = Vec2::new(x, y) + uphill * (run + 0.4);
+        if (base - ground(bottom)).abs() < 0.2 {
+            reached.push((top, base + rise));
+        } else {
+            pending.push(((bottom, base), (top, base + rise)));
+        }
+    }
+    let total = pending.len();
+    while !pending.is_empty() {
+        let previous = pending.len();
+        pending.retain(|&(low, high)| {
+            // Some stands are entered through the upper aisle and descend
+            // towards the front benches. Allow either end to join the graph.
+            for ((start, level), exit) in [(low, high), (high, low)] {
+                reached.sort_by(|a, b| {
+                    a.0.distance_squared(start)
+                        .total_cmp(&b.0.distance_squared(start))
+                });
+                if reached.iter().any(|&(pos, height)| {
+                    (height - level).abs() < 0.1
+                        && pos.distance(start) < 24.
+                        && crosses_landing(world, pos, start, level)
+                        && crosses_landing(world, start, pos, level)
+                }) {
+                    reached.push(exit);
+                    return false;
+                }
+            }
+            true
+        });
+        assert!(
+            pending.len() < previous,
+            "Unreachable upper flights (XY and height): {pending:?}"
+        );
+    }
+    info!("Verified two-way connections for {total} upper flights");
+}
+
 // Frame-rate independent acceptance checks on the real GLB. Only used by --gallery.
 fn trial(world: &motion::World) {
+    crate::citadel_check::trial(world);
     use motion::{Action, Input};
+    crate::travel::trial(world);
     // Use the actual exported walls, landings and water mask. A synthetic flat
     // world cannot catch a beam across a stairwell or a pier fouling an oar.
     #[derive(Deserialize)]
@@ -324,6 +563,7 @@ fn trial(world: &motion::World) {
         blocked.len()
     );
     assert!(blocked.is_empty(), "Blocked stair approaches: {blocked:?}");
+    check_landings(world, &routes.stairs);
     for pier in 28..32 {
         let mut v = View::default();
         v.jump(pier);

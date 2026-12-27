@@ -250,9 +250,12 @@ fn index_scene(
         let Ok((name, pose)) = nodes.get(parent.get()) else {
             continue;
         };
-        if name.starts_with("Alps |")
-            || name.as_str() == "Lac des Aigles"
+        if name.as_str() == "Lac des Aigles"
             || name.starts_with("Skiff_")
+            || handle
+                .0
+                .path()
+                .is_some_and(|path| path.path() != std::path::Path::new("auremont.glb"))
         {
             continue;
         }

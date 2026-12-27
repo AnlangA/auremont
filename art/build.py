@@ -9,6 +9,7 @@ HERE=Path(__file__).resolve().parent
 ROOT=HERE.parent
 sys.path.insert(0,str(HERE))
 import world, atelier as lib, surfaces
+from landscape import SCREE, SNOW
 from county import PLAN
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -57,6 +58,8 @@ def material(m):
         tree.links.new(tx.outputs['Alpha'],bs.inputs['Alpha'])
     if m in surfaces.PBR:
         surfaces.attach(tree,bs,m)
+        if m == 'snowfield':
+            bs.inputs['Normal'].links[0].from_node.inputs['Strength'].default_value=.24
     elif m in sizes:
         for normal in (False,True):
             tx=tree.nodes.new('ShaderNodeTexImage')
@@ -137,6 +140,10 @@ def object_from_faces(name,data):
         if m=='paving' and name.startswith(('Chapel','Crown Court - Cathedral','Astral College')): m='ceramic'
         if m=='stone' and 'Kiln' in name: m='oldbrick'
         if m=='stone' and 'Quarry' in name: m='fieldstone'
+        if name.startswith('Alps |'):
+            if m in SCREE: m='scree'
+            elif m in SNOW: m='snowfield'
+            elif m in ('#41554b','#435a3c','#516546'): m='grass'
         if name.startswith(('Alps |','Skerry','Lake |','Falls','Boundary')) and m in ('rock','shade'):
             m='cliff'
         if m=='stone' and name.startswith(('Bastion','Curtain','Viaduct','Citadel','Crown Gate','North Gate','West Gate','East Gate')):
@@ -435,6 +442,50 @@ def mask_leaves():
             shutil.copyfileobj(inp,dst,1024*1024)
     os.replace(out,f)
 
+def animate_skiffs():
+    """Preview short departures on the timeline. The game owns the GLB poses."""
+    from mathutils import Quaternion
+    import docks
+    berths = json.loads((HERE / 'skiffs.json').read_text())
+    for index, (x, y, yaw) in enumerate(berths):
+        name = f'Skiff_{index}'
+        hull = bpy.data.objects[name + '_Hull']
+        route = put(bpy.data.objects.new(name + '_Route', None), hull.users_collection[0].name)
+        route.location = hull.location.copy()
+        route.rotation_euler.z = -yaw
+        route.empty_display_size = .4
+        hull.parent = route
+        hull.location = (0, 0, 0)
+        hull.rotation_euler.z = 0
+        # Moving the hull by hand also carries its fitted pair of oars.
+        oars = []
+        for side, label in ((-1, 'L'), (1, 'R')):
+            oar = bpy.data.objects[f'{name}_{label}']
+            oar.parent = hull
+            oar.location = (side*.92, -.34, .57)
+            oar.rotation_mode = 'QUATERNION'
+            oars.append((side, oar))
+        moored = any(hypot(x-u,y-v)*PLAN <= 5.5 for u,v,_ in docks.PIERS)
+        origin = route.location.copy()
+        forward = Vector((sin(yaw), cos(yaw), 0))
+        for frame in range(1, scene.frame_end+1, 2):
+            t = tau * (frame-1) / (scene.frame_end-2)
+            progress = (1-cos(t))*.5 if moored else 0.
+            route.location = origin + forward * (3.2*progress)
+            # The lowest floorboard sits 27 mm above the water plane.
+            route.location.z += .018*sin(2*t+index)
+            route.keyframe_insert('location', frame=frame)
+            # Same rowlock, grip length and blade feathering as the client.
+            phase = tau*(.75 + 2*progress)
+            lift, sweep = .155+.132*sin(phase), .21*cos(phase)
+            reach = sqrt(.76**2-lift**2-sweep**2)
+            for side, oar in oars:
+                shaft = Vector((side*reach, sweep, -lift)).normalized()
+                swing = Vector((side,0,0)).rotation_difference(shaft)
+                feather = max(0., min(1., -3*sin(phase)))
+                oar.rotation_quaternion = swing @ Quaternion((1,0,0), side*feather*1.43)
+                oar.keyframe_insert('rotation_quaternion', frame=frame)
+
 def main():
     data=world.build()
     print('Built components:',len(lib.parts),'objects',sum(len(p)-2 for f in lib.parts.values() for m,p in f),'triangles',flush=True)
@@ -451,11 +502,15 @@ def main():
     studio()
     scene.frame_start=1
     scene.frame_end=144
+    animate_skiffs()
+    initially_open = {'Window_'+pane['key'] for pane in data['windows'] if pane.get('open')}
     for key,(_,_,_,a,sign) in lib.pivots.items():
         if not sign:
             continue
         obj=bpy.data.objects[key]
         for f,v in ((1,0),(36,0),(62,1),(104,1),(130,0)):
+            if key in initially_open:
+                v = 1-v
             obj.rotation_euler.z=a+sign*pi/2*v
             obj.keyframe_insert('rotation_euler',index=2,frame=f)
     for f,t in [(1,'Closed'),(36,'Open doors and windows'),(62,'Enter'),(104,'Close doors and windows')]:

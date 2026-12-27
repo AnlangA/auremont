@@ -14,7 +14,7 @@ bundle="Auremont.app/Contents"
 rm -rf "$bundle/Resources/assets"
 mkdir -p "$bundle/MacOS" "$bundle/Resources/assets"
 cp target/release/auremont "$bundle/MacOS/Auremont"
-for file in assets/auremont.glb assets/town.json assets/sky.wgsl assets/lake.wgsl assets/sky.hdr assets/lake.bin; do
+for file in assets/auremont.glb assets/town.json assets/sky.wgsl assets/lake.wgsl assets/window_light.wgsl assets/sky.hdr assets/lake.bin; do
     cp -c "$file" "$bundle/Resources/assets/" || cp "$file" "$bundle/Resources/assets/"
 done
 mkdir -p "$bundle/Resources/assets/audio"

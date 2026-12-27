@@ -302,7 +302,8 @@ def _citadel():
     group('Crown fittings • Organ lofts and choir')
     with frame(0,139,25):
         for s in (-1,1):
-            with frame(8.023*s,20.556,.051):
+            # Leave a return aisle between the pipe cases and the altar steps.
+            with frame(9.14*s,20.556,.051):
                 block(0,-.216,3.634,1.174)
                 _reeds(3.12,8.131,21)
                 _crowned_arch()
@@ -316,6 +317,8 @@ def _citadel():
             for y in (-20.26,-10.86,-1.46,7.94,17.34):
                 with frame(13.773*s,y,.075,-s*pi/2):
                     for k in (-1,0,1):
+                        if y == -20.26 and k == s:
+                            continue
                         _panel(k*2.204,-.001,0,2.112,1.074)
             with frame(0,-24.928,0,pi):
                 beam((7.53*s,-.731,10.226),(7.53*s,.281,10.226),.069,'iron',7)

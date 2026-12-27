@@ -91,7 +91,7 @@ _drawing = False
 
 @contextmanager
 def sash(x, y, z, w, h, *, opening=None, opening_width=None, raise_sill=0., max_depth=None,
-         arched=False, round_pane=False):
+         arched=False, round_pane=False, passage=False, open_at_start=False):
     """Capture, in left-hinge coordinates, the glazing and bars drawn by a façade."""
     global _drawing
     import atelier
@@ -100,6 +100,8 @@ def sash(x, y, z, w, h, *, opening=None, opening_width=None, raise_sill=0., max_
         return
     hole = _Aperture(atelier._world(x,y,z), atelier._pose[3:], w, h, opening,
                      opening_width, raise_sill, arched, round_pane, max_depth)
+    hole.passage = passage
+    hole.open_at_start = open_at_start
     current, pose = atelier._current, atelier._pose
     pane = []
     atelier._current = pane
@@ -186,5 +188,12 @@ def finish():
         # Keep reveals local to their district for camera and shadow culling.
         u, v = floor(hole.x/64), floor(hole.y/64)
         atelier.parts.setdefault(f'Jambs {u} {v}', []).extend(hole.jambs())
-    return [dict(key='W'+str(i), x=h.x, y=h.y, z=h.z, a=h.angle, w=h.w, h=h.h)
-            for i,h in enumerate(_openings)]
+    panes = []
+    for i,h in enumerate(_openings):
+        pane = dict(key='W'+str(i), x=h.x, y=h.y, z=h.z, a=h.angle, w=h.w, h=h.h)
+        if h.passage:
+            pane['passage'] = True
+        if h.open_at_start:
+            pane['open'] = True
+        panes.append(pane)
+    return panes

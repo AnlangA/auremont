@@ -163,23 +163,38 @@ def _dial(x,y):
 
 
 def _floral_scroll(x,y,a,hue):
-    # Narrow scrolling box hedges with a low carpet of contrasting blooms.
+    # Four beds flank a cross walk. Keep every gate aligned with its opposite
+    # so a visitor can enter from the promenade and continue into the grove.
     with frame(x,y,0,a):
         _ground(0,0,15.12,13.2,'grass',.009)
+        _ground(0,0,15.66,2.18,'gravel',.015)
+        _ground(0,0,2.18,13.65,'gravel',.017)
+        cyl(0,0,.008,2.19,.023,'plaza',24)
+        cyl(0,0,.116,.78,.207,'light',12)
+        cyl(0,0,.271,.71,.112,'copper',12)
+        cyl(0,0,1.57,.672,2.54,'leaf',10,.07)
+        block(0,0,1.47,1.47)
         for s in (-1,1):
-            _border(s*7.45,0,.47,13.24,h=.52)
-            _border(0,s*6.42,14.5,.39,h=.52)
+            for t in (-1,1):
+                _border(s*7.45,t*3.96,.47,5.32,h=.52)
+                _border(t*4.275,s*6.42,5.95,.39,h=.52)
+                for u,v in ((s*7.45,t*1.32),(t*1.32,s*6.42)):
+                    box(u,v,.308,.49,.49,.63,'stone')
+                    box(u,v,.653,.54,.54,.094,'light')
+                    ball(u,v,.797,.146,.146,.156,'gold',6)
         for i in range(4):
-            with frame(0,0,0,pi/2*i):
+            x_bed = 4.08 if i in (0,3) else -4.08
+            y_bed = 3.67 if i < 2 else -3.67
+            with frame(x_bed,y_bed,0,pi/2*i):
+                block(0,0,4.53,4.53)
                 for j in range(16):
                     t=j/15
                     a=1.12*t*tau
-                    r=2.65-2.05*t
-                    u=3.18+r*cos(a)
+                    r=1.87-1.5*t
+                    u=r*cos(a)
                     v=r*sin(a)
                     box(u,v,.348,.362,r*.49+.24,.677,'hedge',a+.17)
                     ball(u-.45*cos(a),v-.45*sin(a),.491,.31,.308,.207,hue if j%3 else 'linen',5)
-        cyl(0,0,1.36,1.12,2.68,'leaf',10,.07)
 
 
 def _manor_court(manor,start):

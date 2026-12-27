@@ -12,11 +12,21 @@ const GRIP: f32 = 0.45;
 pub struct Lake(pub Vec<u8>);
 impl Lake {
     pub fn contains(&self, p: Vec2) -> bool {
-        let ij = ((p + Vec2::splat(640.)) * 4.).floor().as_ivec2();
-        if ij.min_element() < 0 || ij.max_element() >= 5120 {
+        // Both headerless bakes use four cells per metre, centred on the city.
+        const INNER_ONLY: usize = 5120 * 5120 / 8;
+        const FULL_LAKE: usize = 13824 * 13824 / 8;
+        let side = match self.0.len() {
+            INNER_ONLY => 5120,
+            FULL_LAKE => 13824,
+            _ => return false,
+        };
+        let ij = ((p + Vec2::splat(side as f32 / 8.)) * 4.)
+            .floor()
+            .as_ivec2();
+        if ij.min_element() < 0 || ij.max_element() >= side {
             return false;
         }
-        let bit = (ij.x + 5120 * ij.y) as usize;
+        let bit = (ij.x + side * ij.y) as usize;
         self.0[bit / 8] & (1 << (bit % 8)) != 0
     }
     fn slide(&self, mut p: Vec2, delta: Vec2) -> Vec2 {
@@ -99,13 +109,28 @@ fn heading(v: Vec2) -> f32 {
     v.x.atan2(v.y)
 }
 pub(crate) fn piers() -> impl Iterator<Item = (Vec2, Vec2)> {
-    [-1., 1.].into_iter().flat_map(|s| {
-        [(58.3675, -17., -1.), (60.24, -89., 1.)]
-            .map(move |(x, y, sign)| (Vec2::new(s * x, y) * PLAN, Vec2::Y * sign))
-    })
+    static PIERS: std::sync::LazyLock<Vec<(Vec2, Vec2)>> = std::sync::LazyLock::new(|| {
+        let piers: Vec<[f32; 3]> =
+            serde_json::from_str(include_str!("../art/piers.json")).expect("Invalid pier layout");
+        piers
+            .into_iter()
+            .map(|[x, y, a]| (Vec2::new(x, y) * PLAN, Vec2::new(a.sin(), -a.cos())))
+            .collect()
+    });
+    PIERS.iter().copied()
 }
 fn pier(p: Vec2) -> Option<(Vec2, Vec2)> {
-    piers().find(|(end, _)| (p.x - end.x).abs() < 2.85 && (p.y - end.y).abs() < 2.7)
+    piers().find(|&(end, out)| {
+        let offset = p - end;
+        offset.perp_dot(out).abs() < 2.85 && offset.dot(out).abs() < 2.7
+    })
+}
+
+// The forest ridge and alpine terrain have no street-level collision plane.
+// Their actual meshes remain authoritative even where they cross zero height.
+pub(crate) fn wilderness(p: Vec2) -> bool {
+    let q = p / PLAN;
+    q.length_squared() > 700. * 700. || (q.x.abs() < 91. && (-224.0..-151.).contains(&q.y))
 }
 
 impl Motion {
@@ -152,6 +177,51 @@ impl Motion {
         self.vertical = 0.;
         self.ladder = None;
         self.elevated = false;
+    }
+    fn enter_water(&mut self, p: &mut Vec2, lake: &Lake) {
+        // The swimming mask includes a clearance band around terrain and piles.
+        if !lake.contains(*p) {
+            for i in 1..=24 {
+                if let Some(q) = (0..20)
+                    .map(|k| {
+                        *p + Vec2::from_angle(k as f32 * std::f32::consts::TAU / 20.)
+                            * (0.15 * i as f32)
+                    })
+                    .find(|&q| lake.contains(q))
+                {
+                    *p = q;
+                    break;
+                }
+            }
+        }
+        self.swim();
+    }
+
+    fn leave_shallows(&mut self, p: &mut Vec2, direction: Vec2, surface: &Surface) {
+        // Traverse the last half metre of shallows on foot. Steep cliffs
+        // still use the normal climb control, as do city walls and ladders.
+        for reach in [0.46, 0.76, 1.06] {
+            let shore = *p + direction * reach;
+            let Some(hit) = surface.cast(point(shore, WATER + 0.8), Vec3::NEG_Y, 0.91) else {
+                continue;
+            };
+            if hit.normal.y < 0.69
+                || !surface.clear_segment(point(*p, WATER + 0.95), hit.point + Vec3::Y * 0.95, 0.26)
+                || !surface.clear_segment(
+                    hit.point + Vec3::Y * 0.45,
+                    hit.point + Vec3::Y * 1.55,
+                    0.25,
+                )
+            {
+                continue;
+            }
+            *p = shore;
+            self.set(Action::Walk);
+            self.elevated = true;
+            self.feet = hit.point.y;
+            self.velocity = Vec2::ZERO;
+            return;
+        }
     }
     fn hull(&self, p: Vec2) -> [(Vec3, f32); 25] {
         let base = point(p, self.feet);
@@ -429,10 +499,8 @@ impl Motion {
                 }
             }
             q += step;
-            q = q.clamp(
-                Vec2::new(-479.82, -573.82) * PLAN,
-                Vec2::new(479.82, 461.82) * PLAN,
-            );
+            // Stop at the lake boundary beyond the outer snow peaks.
+            q = q.clamp_length_max(1382. * PLAN);
         }
         q
     }
@@ -445,7 +513,7 @@ impl Motion {
         let step = delta / steps;
         for _ in 0..steps as usize {
             let on_stairs = w.town.stair_height(*p, self.feet).is_some();
-            if !self.elevated && (self.feet - ground(*p)).abs() > 0.35 {
+            if !self.elevated && ((self.feet - ground(*p)).abs() > 0.35 || wilderness(*p)) {
                 // Switching to a companion who is already upstairs.
                 self.elevated = true;
             }
@@ -474,7 +542,12 @@ impl Motion {
                     return;
                 };
                 self.feet = hit.point.y;
-                self.elevated = (ground(*p) - self.feet).abs() >= 0.17 || w.lake.contains(*p);
+                self.elevated =
+                    (ground(*p) - self.feet).abs() >= 0.17 || w.lake.contains(*p) || wilderness(*p);
+                if self.feet < WATER - 0.25 {
+                    self.enter_water(p, w.lake);
+                    return;
+                }
             } else {
                 self.feet = ground(*p);
             }
@@ -498,7 +571,11 @@ impl Motion {
         }
         self.set(Action::Fall);
         let sea = w.lake.contains(*p);
-        let mut floor = if sea { WATER - 2. } else { ground(*p) };
+        let mut floor = if sea || wilderness(*p) {
+            WATER - 2.
+        } else {
+            ground(*p)
+        };
         // A cached terrain height can lie above the head when dropping
         // from the side of a tall terrace. Keep gravity continuous.
         if floor > old + 0.27 {
@@ -513,24 +590,12 @@ impl Motion {
             }
         }
         if self.feet <= WATER - 0.64 && floor < WATER {
-            if !sea {
-                // Recover in the nearest free water cell next to a piling.
-                for i in 1..=24 {
-                    if let Some(q) = (0..20)
-                        .map(|k| *p + Vec2::from_angle(k as f32 * 0.31415927) * (0.15 * i as f32))
-                        .find(|&q| w.lake.contains(q))
-                    {
-                        *p = q;
-                        break;
-                    }
-                }
-            }
-            self.swim();
+            self.enter_water(p, w.lake);
             return;
         }
         if self.feet <= floor + 0.015 {
             self.feet = floor;
-            self.elevated = (floor - ground(*p)).abs() > 0.16 || sea;
+            self.elevated = (floor - ground(*p)).abs() > 0.16 || sea || wilderness(*p);
             self.vertical = 0.;
             self.velocity = Vec2::ZERO;
             self.set(Action::Idle);
@@ -633,9 +698,15 @@ impl Motion {
                 dt,
             );
             *p = w.lake.slide(*p, self.velocity * dt);
+            if wilderness(*p) && c.wish != Vec2::ZERO && !w.lake.contains(*p + c.wish * 0.36) {
+                self.leave_shallows(p, c.wish, w.surface);
+                if self.action != Action::Swim {
+                    return;
+                }
+            }
             if let Some((end, out)) = pier(*p) {
                 let depth = (*p - end).dot(out);
-                if (p.x - end.x).abs() < 0.99 && depth < 0.86 && depth > -0.22 {
+                if (*p - end).perp_dot(out).abs() < 0.99 && depth < 0.86 && depth > -0.22 {
                     if (start - end).dot(out) > 0. {
                         *p += out * (0.86 - depth);
                     } else {
@@ -667,7 +738,7 @@ impl Motion {
             self.progress = (self.progress + dt / 0.69).min(1.);
             let v = self.velocity * (0.52 + 0.69 * (self.progress * std::f32::consts::PI).sin());
             self.walk(p, v, dt, w);
-            if self.action == Action::Fall {
+            if self.action != Action::Roll {
                 return;
             }
             self.phase = self.progress;
@@ -711,7 +782,7 @@ impl Motion {
             }
         }
         self.walk(p, c.wish * speed, dt, w);
-        if self.action == Action::Fall {
+        if matches!(self.action, Action::Swim | Action::Fall) {
             return;
         }
         self.speed = p.distance(start) / dt;
@@ -737,6 +808,24 @@ impl Motion {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lake_masks_share_origin_and_cell_resolution() {
+        for side in [5120, 13824] {
+            let mut lake = Lake(vec![0; side * side / 8]);
+            let center = (side / 2 * side + side / 2) / 8;
+            lake.0[center] = 1;
+            assert!(lake.contains(Vec2::ZERO));
+            assert!(lake.contains(Vec2::splat(0.249)));
+            assert!(!lake.contains(Vec2::splat(-0.01)));
+            assert!(!lake.contains(Vec2::X * 0.25));
+            let radius = side as f32 / 8.;
+            lake.0[0] = 1;
+            assert!(lake.contains(Vec2::splat(-radius)));
+            assert!(!lake.contains(Vec2::splat(-radius - 0.01)));
+            assert!(!lake.contains(Vec2::splat(radius)));
+        }
+    }
 
     #[test]
     fn free_orbit_holds_character_facing_while_idle() {

@@ -19,7 +19,7 @@ pub const PROTOCOL_VERSION: u32 = 3;
 pub const MAX_LINE_BYTES: usize = 16 * 1024;
 
 /// Stable indices into the fleet shared by both clients.
-pub const BOAT_COUNT: usize = 11;
+pub const BOAT_COUNT: usize = 29;
 
 /// Playable character role in a two-player Auremont session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]

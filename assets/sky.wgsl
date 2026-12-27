@@ -6,15 +6,11 @@
 @group(2) @binding(3) var<uniform> celestial: vec4<f32>;
 @group(2) @binding(4) var<uniform> twilight_info: vec4<f32>;
 
-// Sample the original 4K radiance panorama without requiring float32-filterable support.
-fn sample_sky(d: vec3<f32>, glow: f32) -> vec3<f32> {
-    let horizontal = max(0.00001, length(d.xz));
-    let drift = globals.time * 0.00049 * (1.0 - smoothstep(0.25, 0.93, glow));
-    let u = fract(atan2(d.z, d.x) * 0.15915494 + 0.19769 + drift);
-    let v = 0.5 - atan2(2.43 * d.y, horizontal) * 0.31830989;
+// Manually filter RGBE radiance on devices lacking float32 texture filtering.
+// Longitude wraps across the panorama seam. Latitude clamps at the poles.
+fn radiance(uv: vec2<f32>) -> vec3<f32> {
     let dim = vec2<i32>(textureDimensions(panorama));
-    var p = vec2(u, v) * vec2<f32>(dim) - 0.5;
-    // The panorama repeats in longitude and clamps at the poles.
+    var p = vec2(fract(uv.x), uv.y) * vec2<f32>(dim) - 0.5;
     p.y = clamp(p.y, 0.0, f32(dim.y - 1));
     let c = vec2<i32>(floor(p));
     let x0 = select(c.x, dim.x - 1, c.x < 0);
@@ -23,8 +19,21 @@ fn sample_sky(d: vec3<f32>, glow: f32) -> vec3<f32> {
     let f = fract(p);
     let ab = mix(textureLoad(panorama, vec2(x0, c.y), 0), textureLoad(panorama, vec2(x1, c.y), 0), f.x);
     let cd = mix(textureLoad(panorama, vec2(x0, y1), 0), textureLoad(panorama, vec2(x1, y1), 0), f.x);
-    let daylight = min(mix(ab, cd, f.y).rgb, vec3(12.0));
-    return daylight * vec3(1.73, 1.95, 2.24);
+    return mix(ab, cd, f.y).rgb;
+}
+
+fn cloud_panorama(d: vec3<f32>) -> vec3<f32> {
+    let u = fract(atan2(d.z, d.x) * 0.15915494 + 0.19769 + globals.time * 0.00027);
+    let v = 0.5 - atan2(2.0 * d.y, max(0.00001, length(d.xz))) * 0.31830989;
+    var light = radiance(vec2(u, v));
+    // Replace the photographed solar disc and corona with neighbouring sky.
+    // The moving directional light supplies the sun throughout the day.
+    let distance_to_disc = length(vec2(u - 0.5951, (v - 0.234) * 0.5));
+    if distance_to_disc < 0.06 {
+        let adjacent = radiance(vec2(u + 0.118, v));
+        light = mix(adjacent, light, smoothstep(0.025, 0.06, distance_to_disc));
+    }
+    return min(light, vec3(3.0)) * vec3(1.65, 1.88, 2.13);
 }
 
 struct SkyRay {
@@ -101,6 +110,7 @@ fn fragment(ray: SkyRay) -> @location(0) vec4<f32> {
     let moon = normalize(twilight_info.xyz);
     let night = celestial.w;
     let twilight = twilight_info.w;
+    let dawn = smoothstep(-0.25, 0.25, sun.x);
     let glow = max(0.0, dot(d, sun));
     let moon_glow = max(0.0, dot(d, moon));
     let cover = weather.x;
@@ -109,107 +119,92 @@ fn fragment(ray: SkyRay) -> @location(0) vec4<f32> {
     let snow = weather.z;
     let haze = smoothstep(0.22, 0.70, cover);
 
-    // Scene-linear HDR intensities before the Tony McMapface display transform.
-    var horizon = mix(vec3(1.24, 2.61, 2.92), vec3(1.28, 1.52, 1.65), haze);
+    let midnight = weather.w;
+    let clear = 1.0 - haze;
+    let sunward = smoothstep(0.02, 0.97, glow);
+    // Vary the colour of the scattering with air mass and azimuth. Clouds
+    // stay illuminated after the sun itself goes below the horizon.
+    let embers = 1.0 - smoothstep(-0.15, 0.10, sun.y);
+    let sunset = mix(vec3(2.56, 0.86, 0.38), vec3(2.42, 1.56, 0.99), dawn);
+    let low_horizon = mix(sunset, vec3(1.82, 0.36, 0.12), embers);
+    let night_horizon = mix(vec3(0.045, 0.077, 0.161), vec3(0.013, 0.024, 0.058), midnight);
+    var horizon = mix(vec3(1.32, 2.02, 2.5), vec3(1.18, 1.55, 1.93), haze);
     horizon = mix(horizon, vec3(0.23, 0.34, 0.48), rain);
     horizon = mix(horizon, vec3(0.20, 0.30, 0.45), thunder);
     horizon = mix(horizon, vec3(1.44, 1.73, 2.01), snow);
-
-    // Warm golden-rose sunset/sunrise horizon belt and deep moonlit horizon.
-    let warm_horizon = mix(vec3(1.95, 0.96, 0.48), vec3(0.85, 0.56, 0.50), haze);
-    horizon = mix(horizon, warm_horizon, twilight * (1.0 - rain * 0.65) * 0.86);
-    let night_horizon = vec3(0.045, 0.085, 0.165);
+    horizon = mix(horizon, low_horizon * (0.75 + 0.48 * sunward), twilight * (1.0 - rain * 0.72));
     horizon = mix(horizon, night_horizon, night);
-
     if d.y < 0.0 {
         return vec4(horizon, 1.0);
     }
-    let blue = mix(vec3(0.18, 0.81, 1.47), vec3(0.027, 0.29, 0.88), smoothstep(0.08, 0.8, d.y));
-    let grey = mix(vec3(0.36, 0.54, 0.76), vec3(0.05, 0.09, 0.16), rain);
-    var sky = mix(blue, grey, haze);
 
-    // Dawn / dusk atmospheric gradient: deep sapphire zenith into glowing coral-amber horizon.
-    let dusk_zenith = vec3(0.06, 0.13, 0.34);
-    let dusk_mid = mix(vec3(1.38, 0.52, 0.34), vec3(0.45, 0.34, 0.46), smoothstep(0.0, 0.38, d.y));
-    let dusk_sky = mix(dusk_mid, dusk_zenith, smoothstep(0.08, 0.65, d.y));
-    sky = mix(sky, dusk_sky, twilight * (1.0 - rain * 0.6) * 0.85);
+    let photo = cloud_panorama(d);
+    let luminance = dot(photo, vec3(0.2126, 0.7152, 0.0722));
+    // Preserve the continuous radiance variations in the cloud banks while
+    // relighting the air between them for dawn, dusk and night.
+    let cloudiness = smoothstep(0.24, 0.65, photo.r / max(photo.b, 0.001));
+    let height = smoothstep(0.0, 0.57, d.y);
+    let day_air = mix(vec3(0.59, 1.07, 1.73), vec3(0.086, 0.29, 0.77), height);
+    let high_air = mix(vec3(0.044, 0.10, 0.26), vec3(0.094, 0.28, 0.60), dawn);
+    let low_air = mix(vec3(0.64, 0.51, 0.65), low_horizon, 0.24 + 0.76 * sunward);
+    let twilight_air = mix(low_air, high_air, 1.0 - exp(-d.y * (3.4 + 1.4 * embers)));
+    let warm = mix(vec3(1.85, 0.59, 0.20), vec3(1.73, 1.13, 0.64), dawn);
+    let rim = warm * (0.24 + 0.76 * sunward) * (1.4 - height);
+    let shadow = mix(vec3(0.19, 0.101, 0.155), vec3(0.25, 0.29, 0.42), dawn);
+    let twilight_cloud = shadow + rim * luminance * 0.78;
+    let dusk = mix(twilight_air, twilight_cloud, cloudiness * 0.84)
+        * (1.0 - embers * (0.53 - 0.28 * sunward));
+    var sky = mix(day_air, photo, 0.86);
+    sky = mix(sky, dusk, twilight);
+    let night_air = mix(night_horizon, vec3(0.004, 0.010, 0.034), height);
+    let night_cloud = vec3(0.028, 0.041, 0.074) * luminance * (1.0 - 0.66 * midnight);
+    sky = mix(sky, night_air + night_cloud, night);
+    let overcast = mix(vec3(0.50, 0.63, 0.76), vec3(0.058, 0.083, 0.13), rain);
+    sky = mix(sky, overcast * (0.58 + 0.42 * luminance) * (1.0 - 0.86 * night), haze);
 
-    // Night zenith: deep alpine indigo.
-    let night_sky = mix(vec3(0.032, 0.062, 0.135), vec3(0.008, 0.017, 0.048), smoothstep(0.04, 0.75, d.y));
-    sky = mix(sky, night_sky, night);
-
-    // Solar disc & Mie scattering halo (attenuated when below horizon or overcast).
-    let sun_vis = (1.0 - haze) * smoothstep(-0.08, 0.06, sun.y);
-    let sun_tint = mix(vec3(1.0, 0.76, 0.44), vec3(1.55, 0.62, 0.22), twilight);
-    sky += sun_vis * sun_tint * (
-        1.9 * pow(glow, 8.0)
-        + 4.5 * pow(glow, 140.0)
-        + 18.0 * smoothstep(0.99982, 0.99992, glow)
-    );
-    // Broad solar horizon glow band during golden hour / dawn.
-    let band_glow = exp(-d.y * 5.2) * pow(glow, 2.2) * twilight * (1.0 - rain * 0.7);
-    sky += vec3(1.85, 0.82, 0.32) * band_glow * 1.25;
-
-    // Moon disc, silver lunar corona, and alpine starfield at night.
-    if night > 0.02 {
-        let clear_night = night * (1.0 - haze * 0.75) * (1.0 - rain * 0.85);
-        let moon_disc = smoothstep(0.99945, 0.99962, moon_glow);
-        let moon_halo = 0.24 * pow(moon_glow, 18.0) + 1.15 * pow(moon_glow, 220.0);
-        sky += clear_night * vec3(0.74, 0.84, 1.05) * (moon_halo + 5.8 * moon_disc);
-        // Subtle alpine Milky Way glow + twinkling crisp stars.
+    if night > 0.001 {
+        let moonlight = clear * night * (1.0 - 0.69 * midnight);
+        let moon_distance = length(d - moon);
+        let disc = 1.0 - smoothstep(0.010, 0.012, moon_distance);
+        let moon_halo = 0.080 * pow(moon_glow, 18.0) + 0.42 * pow(moon_glow, 260.0);
+        sky += moonlight * vec3(0.74, 0.84, 1.05) * (moon_halo + 5.8 * disc);
         let latitude = dot(d, normalize(vec3(0.42, -0.35, 0.84))) * 4.2;
-        let mw_band = exp(-latitude * latitude);
-        sky += clear_night * smoothstep(0.05, 0.26, d.y) * (
-            starfield(d) * 2.15 + vec3(0.022, 0.032, 0.058) * mw_band
-        );
+        let milky_way = exp(-latitude * latitude) * vec3(0.013, 0.018, 0.033);
+        let stars = starfield(d) * (1.44 + 0.89 * midnight) + milky_way;
+        sky += clear * night * smoothstep(0.05, 0.26, d.y) * stars * (1.0 - cloudiness * 0.89);
     }
 
-    // Project two moving cloud decks. Curvature compresses the distant layer
-    // without the aliasing produced by a flat plane right at the horizon.
+    // Soft secondary banks moving independently of the radiance panorama.
     let uv = d.xz / sqrt(d.y * d.y + 0.027);
-    let wind = globals.time * vec2(0.027, -0.010);
-    if haze < 1.0 {
-        let veil = body(uv * vec2(1.55, 5.4) - wind * 0.47 + 12.6);
-        let veil_col = mix(
-            mix(vec3(1.9, 2.45, 3.0), vec3(2.3, 1.35, 0.88), twilight),
-            vec3(0.11, 0.16, 0.26),
-            night,
-        );
-        sky = mix(sky, veil_col, 0.34 * (1.0 - haze) * smoothstep(0.46, 0.74, veil));
-    }
-
-    let p = uv * 1.85 - wind + vec2(5.8, 2.6);
+    let wind = globals.time * vec2(0.017, -0.007);
+    let p = uv * 1.84 - wind + vec2(5.8, 2.6);
     let base = body(p);
     let cloud = base + edge(p - 0.18 * wind);
-    let density = smoothstep(0.66 - 0.48 * cover, 0.76 - 0.48 * cover, cloud);
-
-    // Estimate light arriving through the bank along the active light direction + silver lining.
-    let active_dir = select(sun, moon, night > 0.65);
+    let density = smoothstep(0.72 - 0.49 * cover, 0.94 - 0.49 * cover, cloud);
+    let active_dir = mix(sun, moon, night);
     let towards_sun = body(p + active_dir.xz * 0.23);
-    let facing = saturate(0.48 + 3.1 * (base - towards_sun) - 1.3 * (base - 0.5));
-    let silver = pow(max(0.0, dot(d, active_dir)), 10.0) * (1.0 - density * 0.55);
+    let facing = saturate(0.52 + 3.1 * (base - towards_sun) - 1.1 * (base - 0.5));
+    let silver = pow(max(0.0, dot(d, active_dir)), 12.0) * (1.0 - density * 0.55);
+    var vapour = mix(vec3(0.53, 0.83, 1.16), vec3(3.68, 3.58, 3.33), facing);
+    vapour = mix(vapour, shadow + rim * (0.27 + 1.65 * facing), twilight);
+    vapour += mix(vec3(0.81, 0.78, 0.72), warm, twilight) * silver;
+    vapour = mix(vapour, night_air + vec3(0.06, 0.085, 0.137) * facing, night);
+    let mist = mix(vec3(0.54, 0.61, 0.70), vec3(1.85, 2.04, 2.25), facing);
+    let storm = mix(vec3(0.076, 0.104, 0.145), vec3(0.32, 0.39, 0.47), facing);
+    vapour = mix(vapour, mix(mist, storm, rain) * (1.0 - 0.83 * night), haze);
+    sky = mix(sky, vapour, density * (0.38 + 0.62 * haze));
 
-    var pearly = mix(vec3(0.62, 0.92, 1.44), vec3(4.5, 4.26, 3.72), facing);
-    pearly += vec3(1.1, 0.85, 0.55) * silver * 0.85;
-    let dusk_cloud = mix(vec3(0.32, 0.24, 0.38), vec3(2.85, 1.28, 0.62), facing)
-        + vec3(2.2, 0.92, 0.38) * silver;
-    pearly = mix(pearly, dusk_cloud, twilight * 0.9);
-    let night_cloud = mix(vec3(0.022, 0.036, 0.068), vec3(0.11, 0.16, 0.24), facing)
-        + vec3(0.25, 0.34, 0.52) * silver * 0.65;
-    pearly = mix(pearly, night_cloud, night);
-
-    let heavy = mix(vec3(0.08, 0.12, 0.19), vec3(0.31, 0.39, 0.48), facing) * mix(1.0, 0.22, night);
-    let mist = mix(vec3(0.56, 0.72, 0.89), vec3(1.87, 2.10, 2.27), facing) * mix(1.0, 0.14, night);
-    let vapour = mix(pearly, mix(mist, heavy, rain), haze);
-    sky = mix(sky, vapour, density);
-
-    // Blend photographed Alpine HDR clouds strongest in daytime, gracefully giving way
-    // to the dynamic twilight & starry night dome after sunset.
-    let photo = sample_sky(d, glow);
-    let luma = dot(photo, vec3(0.2126, 0.7152, 0.0722));
-    let cloud_light = vec3(0.63, 0.72, 0.86) * min(luma, 2.0) * (1.0 - 0.74 * rain);
-    let photo_weight = (0.91 - 0.42 * haze) * (1.0 - twilight * 0.68) * (1.0 - night * 0.96);
-    sky = mix(sky, mix(photo, cloud_light, haze), photo_weight);
+    // Directional scattering remains visible between the mountain peaks.
+    let sun_vis = clear * smoothstep(-0.038, 0.075, sun.y);
+    let sun_distance = length(d - sun);
+    let disc_radius = mix(0.0068, 0.013, twilight);
+    let sun_disc = 1.0 - smoothstep(disc_radius - 0.0011, disc_radius + 0.0011, sun_distance);
+    let sun_tint = mix(vec3(1.0, 0.90, 0.76), warm, twilight);
+    let transmittance = (1.0 - 0.47 * density) * (1.0 - 0.49 * cloudiness);
+    let halo = 0.84 * pow(glow, 10.0) + 1.37 * pow(glow, 94.0) + 3.3 * pow(glow, 1050.0);
+    sky += sun_tint * sun_vis * transmittance * (halo + 21.0 * sun_disc);
+    let afterglow = twilight * exp(-d.y * (3.9 + 3.4 * embers)) * pow(glow, 3.2);
+    sky += mix(warm, vec3(2.1, 0.37, 0.072), embers) * afterglow * (1.0 - night) * clear;
 
     // Turbulent layers beneath the main deck during thunderstorms.
     if thunder > 0.0 {
@@ -235,6 +230,6 @@ fn fragment(ray: SkyRay) -> @location(0) vec4<f32> {
         sky += (corona + wash) * discharge.w;
     }
 
-    let elevation = 1.0 - exp(-d.y * mix(9.0, 4.0, haze));
+    let elevation = 1.0 - exp(-d.y * mix(10.0, 4.0, haze));
     return vec4(mix(horizon, sky, elevation), 1.0);
 }

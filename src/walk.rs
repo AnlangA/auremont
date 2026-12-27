@@ -253,6 +253,20 @@ impl Town {
             .min_by(|a, b| (a - feet).abs().total_cmp(&(b - feet).abs()))
     }
 
+    pub(crate) fn clear_at(&self, pos: Vec2) -> bool {
+        self.grid.get(&cell_at(pos)).is_none_or(|cell| {
+            cell.blocks
+                .iter()
+                .all(|&id| self.blocks[id].push(pos).is_none())
+                && cell.doors.iter().all(|&id| {
+                    let door = &self.doors[id];
+                    door.sides()
+                        .iter()
+                        .all(|&side| door.leaf(side).push(pos).is_none())
+                })
+        })
+    }
+
     pub fn slide(&self, mut pos: Vec2, delta: Vec2) -> Vec2 {
         // Keep each step shorter than the player's radius, even on a long frame.
         let count = (delta.length() / (RADIUS * 0.4)).ceil().max(1.) as usize;
@@ -560,6 +574,43 @@ mod tests {
                     .then_some(&d.key)
             })
             .collect();
+        // These courts and side passages used to be entirely enclosed even
+        // though the front doors and all travel points were reachable.
+        let courtyards = [
+            (-392.2, 272.5),
+            (-368.2, 272.5),
+            (-392.2, 291.5),
+            (-368.2, 291.5),
+            (-455.8, 229.5),
+            (-431.8, 229.5),
+            (-455.8, 210.5),
+            (-431.8, 210.5),
+            (-203.33, 243.19),
+            (-182.67, 243.19),
+            (0., 160.6),
+            (37.18, 131.7),
+            (-37.18, 131.7),
+            (-148., -146.89),
+        ];
+        for (x, y) in courtyards {
+            assert!(
+                accessible(Vec2::new(x, y) * PLAN),
+                "Unreachable court or passage at ({x}, {y})"
+            );
+        }
+        for (end, out) in crate::motion::piers() {
+            assert!(accessible(end - out * 1.5), "Unreachable pier at {end}");
+            assert!(
+                !accessible(end + out),
+                "Ground walk leaks beyond pier at {end}"
+            );
+        }
+        for flight in &town.stairs {
+            let approach = flight.start - flight.uphill * 0.22;
+            if (flight.base - crate::ground(approach)).abs() < 0.1 {
+                assert!(accessible(approach), "Unreachable stair at {approach}");
+            }
+        }
         // Check the whole span and both landings. A midpoint check alone
         // can miss a blocked end when the opposite shore is reachable by detour.
         let bridges = [
@@ -628,9 +679,9 @@ mod tests {
             (14, -420),
             (-14, -434),
             (14, -434),
-            (-188, -508),
-            (188, -508),
-            (0, -582),
+            (-188, -515),
+            (188, -515),
+            (7, -582),
         ];
         let escapes: Vec<_> = water
             .into_iter()

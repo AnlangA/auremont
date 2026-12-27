@@ -289,7 +289,7 @@ def _machinery():
     for y in (-.703,2.38):
         box(0,y,4.365,7.993,.311,.339,'timber')
         for s in (-1,1):
-            x=s*3.802
+            x=s*(3.48 if y>0 else 3.802)
             box(x,y,2.245,.254,.301,4.445,'oak')
             block(x,y,.298,.36)
             for h in (.27,3.197,4.011):
@@ -339,7 +339,9 @@ def _machinery():
                 cyl(0,-1.497,h,.287+(h-.105)*.167,.038,'iron',12)
             block(0,-1.356,.593,.859)
     for t in (-1,1):
-        with frame(t*2.45,3.6,0,-t*pi/4):
+        # Stage sacks against the two entry walls. The rear passage must stay
+        # open between the millstones, the drive supports and the sieve rack.
+        with frame(t*3.22,-3.49,0,t*pi/4):
             box(0,0,.217,2.399,.964,.314,'timber')
             block(0,0,2.469,1.033)
             for k in (-1,0,1): _bag(.71*k,0,.372,.933+.106*k,.117*k)

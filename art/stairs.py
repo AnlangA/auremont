@@ -22,15 +22,20 @@ def rail(p, q):
             box(x, y, z+.93, .093, .093, .048, 'gold')
 
 
+def register(width, run, rise):
+    """Record a flight in the current frame, including custom-cut stone stairs."""
+    from county import PLAN
+    u, v, base, _, _, a = atelier._pose
+    flights.append([u*PLAN, v*PLAN, base, a, width*PLAN, run*PLAN, rise])
+
+
 def flight(x, y, z, angle, width, run, rise, material='oak', rails=(-1, 1)):
     """Build a closed stringer stair. The upper landing starts at y=run."""
-    from county import PLAN
     count = ceil(rise / .185)
     if count < 1 or width < .8 or run <= 0:
         raise ValueError(f"Invalid flight at {(x, y, z)}: {(width, run, rise)}")
     with frame(x, y, z, angle):
-        u, v, base, _, _, a = atelier._pose
-        flights.append([u*PLAN, v*PLAN, base, a, width*PLAN, run*PLAN, rise])
+        register(width, run, rise)
         half = width / 2
         step, height = run / count, rise / count
         for i in range(count):

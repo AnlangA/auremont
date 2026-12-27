@@ -1,5 +1,6 @@
-"""Star cathedral. The processional nave and both side aisles share one floor."""
+"""Vaulted processional hall beneath the citadel's occupied upper floors."""
 from atelier import *
+import stairs
 
 BRONZE = '#9c6e43'
 BASALT = '#41424c'
@@ -146,7 +147,7 @@ def vault(y0,y1):
     cyl(0,cy,21,.184,.39,BRONZE,10,top=.503)
 
 
-def gallery():
+def gallery(gate_side=0, stairwell=False):
     """Four-centred open arcade supporting an inset clerestory. Local +Y points away from nave."""
     p=profile(7)
     for s in (-1,1):
@@ -164,15 +165,20 @@ def gallery():
     with frame(0,5.838):
         for j in (-1,0,1):
             with frame(2.2*j,0):
-                glass(2.1,7.8-1.17*abs(j),1.39)
-        box(0,0,.63,9.4,.26,1.21,'rock')
-        box(0,-.06,1.237,9.41,.34,.108,BRONZE)
-    # Ripple of arch stones across the side aisles. Offset a hair under the slab.
-    box(0,3.1,11.12,9.42,5.89,.43,'rock')
+                if gate_side and j == gate_side:
+                    glass(2.1,3.78,4.34)
+                else:
+                    glass(2.1,7.8-1.17*abs(j),1.39)
+        span = 6.37 if gate_side else 9.4
+        center = -gate_side*(9.4-span)*.5
+        box(center,0,.63,span,.26,1.21,'rock')
+        box(center,-.06,1.237,span,.34,.108,BRONZE)
+    # The new landing slab spans this aisle, with openings for the stairs.
     for s in (-1,1):
         ridge([(4.55*s*x,5.75,5.57+5.18*t) for x,t in p],.21,'shade')
-        for dy in (.43,5.72):
-            ridge([(4.55*s*x,3.066+(dy-3.066)*x,5.57+5.29*t) for x,t in p],.126,BRONZE)
+        if not stairwell:
+            for dy in (.43,5.72):
+                ridge([(4.55*s*x,3.066+(dy-3.066)*x,5.57+5.29*t) for x,t in p],.126,BRONZE)
 
 
 def pier(y):
@@ -194,7 +200,7 @@ def halls():
         vault(a,b)
         for side in (-1,1):
             with frame(side*COL,(a+b)/2,0,-side*pi/2):
-                gallery()
+                gallery(side if k == 0 else 0, stairwell=k in (1,2))
     for side in (-1,1):
         with frame(side*COL,0):
             for j,y in enumerate(BAYS):
@@ -206,6 +212,8 @@ def halls():
                 box(5.69*side,y,5.38,.609,1.27,10.77,'rock')
                 box(5.664*side,y,.48,.717,1.58,.92,'shade')
                 block(5.68*side,y,.746,1.49)
+                if y == -6.16:
+                    continue  # Keep the stairwell clear of the cross-rib.
                 for s in (-1,1):
                     ridge([(side*(3.052+s*2.713*x),y,5.76+5.13*t) for x,t in profile(6)],
                           .213,'shade')
@@ -309,7 +317,13 @@ def wheel():
 
 def reliquary():
     """A winged sword in a solar monstrance above the sanctuary steps."""
-    block(0,16.9,11.81,7.44)
+    # Follow the carpet up the existing six carved risers. The stepped wings
+    # and the rear plinth are solid at street height.
+    with frame(0,13.109,.068):
+        stairs.register(3.34,6*.317,1.28)
+    for side in (-1,1):
+        block(side*3.9,16.9,4.01,7.44)
+    block(0,17.9,3.79,5.44)
     for i in range(6):
         w,start,h=11.9-.527*i,13.18+i*.317,.24+i*.215
         box(0,16.9,h/2,w,2*(16.9-start),h,'rock')

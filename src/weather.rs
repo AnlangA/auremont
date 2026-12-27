@@ -92,7 +92,13 @@ impl Climate {
 
     fn advance(&mut self, dt: f32, t: f32) {
         self.timer += dt;
-        if self.auto && self.timer >= SEASON_SECONDS {
+        // Let the player see a complete sky cycle before the first storm.
+        let duration = if self.index == 0 {
+            crate::sky::DAY_SECONDS
+        } else {
+            SEASON_SECONDS
+        };
+        if self.auto && self.timer >= duration {
             self.set(self.index + 1, false);
         }
         let rate = if self.auto { 0.48 } else { 2.2 };
@@ -215,20 +221,31 @@ pub fn weather(
             climate.auto = !climate.auto;
             climate.timer = 0.;
         }
-        if keys.just_pressed(KeyCode::KeyO) {
-            let next = daylight.preset + 1;
-            daylight.set_preset(next, false);
+        if keys.just_pressed(KeyCode::F5) {
+            daylight.set_preset(crate::sky::SUNRISE, false);
+        } else if keys.just_pressed(KeyCode::F6) {
+            daylight.set_preset(crate::sky::SUNSET, false);
+        } else if keys.just_pressed(KeyCode::F7) {
+            daylight.set_preset(crate::sky::AFTERGLOW, false);
+        } else if keys.just_pressed(KeyCode::F8) {
+            daylight.set_preset(crate::sky::MIDNIGHT, false);
+        } else if keys.just_pressed(KeyCode::KeyO) {
+            daylight.next_preset();
         }
         if keys.just_pressed(KeyCode::KeyP) {
-            daylight.cycle = !daylight.cycle;
+            daylight.toggle_cycle();
         }
     }
-    climate.advance(dt, time.elapsed_secs());
-    daylight.advance(dt);
+    if view.ready {
+        climate.advance(dt, time.elapsed_secs());
+        daylight.advance(dt);
+    }
 
     let mix = |values| climate.mix(values);
     let night = daylight.night();
     let twilight = daylight.twilight();
+    let dawn = daylight.dawn();
+    let midnight = daylight.midnight();
     sky.clouds = mix([0.22, 0.87, 0.90, 0.70, 1.]);
     sky.storm = mix([0., 0.74, 0.40, 0.20, 1.]);
     sky.snow = climate.snow();
@@ -237,60 +254,85 @@ pub fn weather(
     let light_dir = daylight.light_dir();
     **sun_tr = Transform::from_translation(light_dir * 110.).looking_at(Vec3::ZERO, Vec3::Y);
 
-    let day_lux = mix([41200., 4650., 8200., 12200., 1250.]);
-    let dusk_scale = 1. - twilight * 0.22;
-    let night_lux = mix([2450., 680., 1150., 980., 420.]);
-    sun_light.illuminance = day_lux * dusk_scale * (1. - night) + night_lux * night;
+    let day_lux = mix([46500., 4650., 8200., 12200., 1250.]);
+    // Fade the direct light out at the horizon before the shadow source
+    // changes to the moon. Diffuse sky and lantern light remain continuous.
+    let height = daylight.sun_dir().y;
+    let sun_visibility = ((height - 0.04) / 0.18).clamp(0., 1.);
+    let moon_visibility = ((0.04 - height) / 0.20).clamp(0., 1.);
+    let sunlight = day_lux * (1. - twilight * (0.40 - 0.15 * dawn));
+    let night_lux = mix([2100., 680., 1150., 980., 420.]) * (1. - 0.32 * midnight);
+    sun_light.illuminance = sunlight * sun_visibility + night_lux * moon_visibility * night;
 
     let day_rgb = Vec3::new(
         1.,
-        mix([0.86, 0.965, 0.96, 0.94, 0.93]),
-        mix([0.704, 1., 1., 0.88, 1.]),
+        mix([0.9, 0.965, 0.96, 0.94, 0.93]),
+        mix([0.75, 1., 1., 0.88, 1.]),
     );
-    let dusk_rgb = Vec3::new(1.0, 0.62, 0.34);
-    let moon_rgb = Vec3::new(0.68, 0.78, 1.0);
-    let sun_rgb = day_rgb
-        .lerp(dusk_rgb, twilight * 0.85)
-        .lerp(moon_rgb, night);
+    let low_sun = Vec3::new(1., 0.55, 0.30).lerp(Vec3::new(1., 0.79, 0.54), dawn);
+    let sun_rgb = if height < 0.04 {
+        Vec3::new(0.72, 0.83, 1.)
+    } else {
+        day_rgb.lerp(low_sun, twilight * (1. - climate.rain() * 0.48))
+    };
     sun_light.color = Color::srgb(sun_rgb.x, sun_rgb.y, sun_rgb.z);
 
-    let amb_rgb = Vec3::new(0.82, 0.9, 1.)
-        .lerp(Vec3::new(0.98, 0.72, 0.64), twilight * 0.55)
-        .lerp(Vec3::new(0.36, 0.48, 0.78), night);
+    let shadow_tint = Vec3::new(0.87, 0.74, 0.88).lerp(Vec3::new(0.68, 0.85, 1.), dawn);
+    let amb_rgb = Vec3::new(0.78, 0.88, 1.)
+        .lerp(shadow_tint, twilight * 0.90)
+        .lerp(Vec3::new(0.52, 0.64, 0.82), night);
     ambient.color = Color::srgb(amb_rgb.x, amb_rgb.y, amb_rgb.z);
 
     let covered = !view.aerial && layout.covered(view.pos, view.motion.feet + 1.65);
     *indoors += (f32::from(covered) - *indoors) * (1. - (-dt * 4.).exp());
 
-    let day_amb = mix([1120., 1320., 1580., 1380., 690.]);
-    ambient.brightness = day_amb * (1. - twilight * 0.25) * (1. - night * 0.78) + 210. * night;
+    let day_amb = mix([1050., 1320., 1580., 1380., 690.]);
+    ambient.brightness = day_amb * (1. - twilight * (0.32 - 0.19 * dawn)) * (1. - night * 0.78)
+        + (210. - midnight * 90.) * night;
 
     let (fog, probe, exposure) = &mut *cam;
     let day_probe = mix([11000., 7480., 9900., 7900., 4080.]);
-    probe.intensity = (day_probe * (1. - twilight * 0.34) * (1. - night * 0.84) + 1450. * night)
+    probe.rotation = Quat::from_rotation_y(0.61_f32.atan2(-0.81) - light_dir.z.atan2(light_dir.x));
+    probe.intensity = (day_probe * (1. - twilight * 0.34) * (1. - night * 0.9)
+        + (1100. - midnight * 600.) * night)
         * (1. - *indoors * 0.33);
 
     // Gentle eye-adaptation indoors and under moonlight, keeping canonical Day at EV100 = 12.0.
-    let target_ev = 12.0 - *indoors * 0.55 - twilight * 0.35 - night * 1.45;
+    let target_ev = 12.0 - *indoors * 0.48 - twilight * 0.42 - night * 1.7;
     exposure.ev100 += (target_ev - exposure.ev100) * (1. - (-dt * 3.5).exp());
 
+    // Carry the dome's horizon colours into the ranges behind the city.
     let day_fog = Vec3::new(
-        mix([1.24, 0.49, 1.44, 1.28, 0.20]),
-        mix([2.61, 0.63, 1.73, 1.52, 0.30]),
-        mix([2.92, 0.77, 2.01, 1.65, 0.45]),
+        mix([1.32, 0.49, 1.44, 1.18, 0.20]),
+        mix([2.02, 0.63, 1.73, 1.55, 0.30]),
+        mix([2.5, 0.77, 2.01, 1.93, 0.45]),
     );
-    let dusk_fog = Vec3::new(1.55, 0.78, 0.46) * (1. - climate.rain() * 0.62);
-    let night_fog = Vec3::new(0.045, 0.085, 0.165);
+    let twilight_fog = Vec3::new(2.56, 0.86, 0.38)
+        .lerp(Vec3::new(2.42, 1.56, 0.99), dawn)
+        .lerp(
+            Vec3::new(1.82, 0.36, 0.12),
+            ((0.1 - height) / 0.25).clamp(0., 1.),
+        )
+        * (1. - climate.rain() * 0.62);
+    let night_fog = Vec3::new(0.045, 0.077, 0.161).lerp(Vec3::new(0.013, 0.024, 0.058), midnight);
     let fog_rgb = day_fog
-        .lerp(dusk_fog, twilight * (1. - climate.rain() * 0.5) * 0.82)
+        .lerp(twilight_fog, twilight * (1. - climate.rain() * 0.5) * 0.9)
         .lerp(night_fog, night);
     fog.color = Color::linear_rgb(fog_rgb.x, fog_rgb.y, fog_rgb.z);
 
-    // Keep the island visible in aerial mode. The low mist thickens at ground level.
+    // Preserve local contrast and thin the haze as the camera climbs.
     let far = if view.aerial { view.radius } else { 0. };
-    fog.falloff = FogFalloff::Linear {
-        start: (far - 42.).max(0.) + mix([45., 8., 9., 0., 4.]),
-        end: far + mix([1730., 218., 227., 72., 134.]),
+    let height = if view.aerial {
+        view.target.y
+    } else {
+        view.motion.feet
+    };
+    let above_mist = ((height - 36.) / 125.).clamp(0., 1.);
+    let distance = far * 3.4 + mix([1720. + 1050. * above_mist, 135., 155., 44., 90.]);
+    fog.directional_light_color = Color::linear_rgba(1., 0.91, 0.79, 0.058);
+    fog.directional_light_exponent = 18.;
+    fog.falloff = FogFalloff::ExponentialSquared {
+        density: 1.36 / distance,
     };
 }
 
@@ -486,7 +528,7 @@ pub fn fall(
             {
                 continue;
             }
-            if y < 55. && Layout::covered_by(&nearby, Vec2::new(x, -z), y) {
+            if y < 87. && Layout::covered_by(&nearby, Vec2::new(x, -z), y) {
                 continue;
             }
             // Fade particles near the camera and at the boundaries of the

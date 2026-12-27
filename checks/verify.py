@@ -47,6 +47,24 @@ for mesh in window_meshes:
     primitives = body['meshes'][mesh]['primitives']
     assert len(primitives) == 1 and 'COLOR_0' in primitives[0]['attributes'], mesh
 print(f"{len(windows):,} windows | {len(window_meshes):,} distinct pane meshes")
+skiffs = json.loads((root/'art/skiffs.json').read_text())
+piers = json.loads((root/'art/piers.json').read_text())
+assigned = set()
+for i,(x,y,yaw) in enumerate(skiffs):
+    for part, side in [('Hull',0),('L',-1),('R',1)]:
+        name = f'Skiff_{i}_{part}'
+        item = nodes[name]
+        dx,dy,z = (side*.92,-.34,.57) if side else (0.,0.,0.)
+        u = x*data['plan_scale']+dx*math.cos(yaw)+dy*math.sin(yaw)
+        v = y*data['plan_scale']-dx*math.sin(yaw)+dy*math.cos(yaw)
+        assert 'mesh' in item and math.dist((u,z-4.5,-v),item['translation']) < .0003, name
+for x,y,a in piers:
+    nearby = [i for i,(u,v,_) in enumerate(skiffs)
+              if math.hypot(u-x,v-y)*data['plan_scale'] <= 5.5
+              and (u-x)*math.sin(a)-(v-y)*math.cos(a)>0]
+    assert len(nearby)==1 and nearby[0] not in assigned, ('Unserved or duplicate berth',x,y)
+    assigned.add(nearby[0])
+print(f"{len(assigned)} stocked piers | {len(skiffs)} skiffs with paired oars")
 assert 'Mill rotor' in nodes
 def read(i):
     accessor=body['accessors'][i]

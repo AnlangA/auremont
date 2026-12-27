@@ -19,6 +19,7 @@ palette = dict(cliff='796e60',ashlar='887865',oldbrick='844b36',chapelstone='b4a
     rose='c4775e', sage='72a397', slate='2f4b69', blue='486884', copper='468783', tile='aa4e31', timber='4b3028',
     oak='95603d', pine='c58c52', gold='edb347', iron='302e35', red='ac2133', linen='fff0d2', navy='203651',
     glass='224055', glow='ffb445', grass='83964c', hedge='396049', leaf='639044', moss='839741', autumn='e18b2b',
+    scree='68788b', snowfield='e8edef',
     flower='ee4954', water='268f99', paving='b6a995', gravel='ceb893', floor='986439')
 
 def group(name):

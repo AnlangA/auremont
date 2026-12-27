@@ -1,6 +1,6 @@
 """Outer countryside, with a six-bridge ring road around the old port."""
 from atelier import *
-import highroad
+import docks, highroad
 from woodland import fir
 PLAN=1.25
 PLOTS=[
@@ -13,7 +13,9 @@ def land(x,y,w,d):
 def bank(x,y,a,length,openings=()):
     # Local +y points away from the water.
     with frame(x,y,0,a):
-        ends=[-length/2]+[i+k for i in sorted(openings) for k in (-3.61,3.61)]+[length/2]
+        gaps = [(t, 3.61) for t in openings]
+        gaps.extend((t, 2.48) for t in docks.bank_mouths(x,y,a,length))
+        ends = [-length/2] + [t+k for t,r in sorted(gaps) for k in (-r,r)] + [length/2]
         for lo,hi in zip(ends[::2],ends[1::2]):
             t=(lo+hi)/2
             size=hi-lo
@@ -54,7 +56,7 @@ def build(manor):
     highroad.span(0,-442,0,0,34,"Southern gardens")
     bank(0,462,pi,960)
     bank(0,344,0,688,[-130,130])
-    bank(0,-224,pi,688,[-122,122])
+    bank(0,-224,pi,688,[-122,0,122])
     for s,tag in ((1,'East'),(-1,'West')):
         highroad.span(s*310,60,0,-s*pi/2,34,tag+' • Gallop')
         highroad.span(s*130,304,0,0,40,tag+' • Forest')
@@ -62,19 +64,22 @@ def build(manor):
     # Irregular rocks and shore trees soften the outer edges.
     for x,y,a,w in [(0,-408,0,960),(0,462,pi,960),(-480,27,-pi/2,870),(480,27,pi/2,870)]:
         group('County • Bank '+str((x,y)))
+        mouths = list(docks.bank_mouths(x,y,a,w))
         with frame(x,y,0,a):
             for i in range(int(w/3)):
                 u=R.uniform(-w*.5,w*.5)
                 h=R.uniform(1.8,8.8)
                 r=R.uniform(1.41,5.12)
                 if y==-408 and abs(u)<11: u=18 if u>=0 else -18
-                cyl(u,-r-1,-5+h*.46,r,h,'cliff',7,r*.65)
-                if h>6:
-                    cyl(u,-r-1,-4.97+h*.96,r*.66,.18,'grass',7,r*.637)
+                clearance = min((abs(u-t) for t in mouths), default=inf)
+                if clearance > r+3.2:
+                    cyl(u,-r-1,-5+h*.46,r,h,'cliff',7,r*.65)
+                    if h>6:
+                        cyl(u,-r-1,-4.97+h*.96,r*.66,.18,'grass',7,r*.637)
                 if i%2==0:
                     side=R.uniform(.9,1.82)
                     height=R.uniform(6,17)
-                    if y!=-408 or abs(u)>8: fir(u,side,height)
+                    if clearance > 4 and (y!=-408 or abs(u)>8): fir(u,side,height)
     for j,(name,x,y) in enumerate(PLOTS):
         with frame(x,y):
             __import__(name).build(manor,94+j*4)
